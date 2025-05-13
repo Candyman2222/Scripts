@@ -1,7 +1,7 @@
 using UnityEngine;
 using System.Collections;
 
-public class CubeLauncher : MonoBehaviour
+public class EnemySpawner : MonoBehaviour
 {
     // Enum to clearly define the spawn side option
     public enum SpawnSideOption
