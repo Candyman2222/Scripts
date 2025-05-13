@@ -7,67 +7,50 @@ public class PowerUpCube : MonoBehaviour
 
     private bool _wasHit = false;
 
-    // Make sure your PowerUpCube prefab has a Collider component (IsTrigger can be true or false)
-    // and your Projectile prefab has a Rigidbody and a Collider.
-    // If PowerUpCube's Collider is NOT a trigger:
     void OnCollisionEnter(Collision collision)
     {
         if (collision.gameObject.CompareTag("Projectile"))
         {
             ActivatePowerUp();
-            Destroy(collision.gameObject); // Destroy the projectile
-            Destroy(gameObject); // Destroy the power-up cube
+            Destroy(collision.gameObject);
+            Destroy(gameObject);
         }
     }
 
-    // If PowerUpCube's Collider IS a trigger:
     void OnTriggerEnter(Collider other)
     {
         if (other.CompareTag("Projectile"))
         {
             ActivatePowerUp();
-            Destroy(other.gameObject); // Destroy the projectile
-            Destroy(gameObject); // Destroy the power-up cube
+            Destroy(other.gameObject);
+            Destroy(gameObject);
         }
     }
 
     void ActivatePowerUp()
     {
-        if (_wasHit) return; // Already processed this hit
+        if (_wasHit) return;
         _wasHit = true;
 
-        if (GameManager.Instance != null && GameManager.Instance.shootingController != null)
+        if (GameManager.Instance != null) // Check GameManager instance first
         {
-            GameManager.Instance.shootingController.ActivateMachineGunForDuration(machineGunDuration);
-            Debug.Log("Machine Gun Power-Up Activated!");
+            // Show the message
+            GameManager.Instance.ShowPowerUpMessage("MACHINE GUN"); // << ADD THIS LINE
+
+            // Activate shooting controller if it exists
+            if (GameManager.Instance.shootingController != null)
+            {
+                GameManager.Instance.shootingController.ActivateMachineGunForDuration(machineGunDuration);
+                Debug.Log("Machine Gun Power-Up Activated!");
+            }
+            else
+            {
+                Debug.LogWarning("ShootingController not found on GameManager.Instance. Machine gun not activated.");
+            }
         }
         else
         {
-            Debug.LogError("Could not activate power-up: GameManager.Instance or GameManager.Instance.shootingController is null.");
+            Debug.LogError("Could not activate power-up or show message: GameManager.Instance is null.");
         }
     }
-
-    // Optional: If you want the power-up to also be destroyed by enemies if they collide
-    // void OnCollisionEnter(Collision collision)
-    // {
-    //     if (collision.gameObject.CompareTag("Projectile"))
-    //     {
-    //         // ... (as above)
-    //     }
-    //     else if (collision.gameObject.CompareTag("Enemy"))
-    //     {
-    //         Destroy(gameObject); // Power-up gets destroyed by enemy
-    //     }
-    // }
-    // void OnTriggerEnter(Collider other)
-    // {
-    //     if (other.CompareTag("Projectile"))
-    //     {
-    //         // ... (as above)
-    //     }
-    //     else if (other.CompareTag("Enemy"))
-    //     {
-    //         Destroy(gameObject); // Power-up gets destroyed by enemy
-    //     }
-    // }
 }

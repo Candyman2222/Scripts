@@ -2,6 +2,7 @@ using UnityEngine;
 using TMPro;
 using UnityEngine.UI;
 using System.Text;
+using System.Collections;
 
 public class GameManager : MonoBehaviour
 {
@@ -10,7 +11,7 @@ public class GameManager : MonoBehaviour
     public TowerGenerator towerGenerator;
     public ShootingController shootingController;
     public EnemySpawner enemySpawner;
-    public PowerUpSpawner powerUpSpawner; // << ADD THIS (Assign in Inspector)
+    public PowerUpSpawner powerUpSpawner;
 
     public TextMeshProUGUI scoreTextTMP;
     private int currentScore;
@@ -20,6 +21,21 @@ public class GameManager : MonoBehaviour
     private float gameTimeElapsed;
     private StringBuilder timeStringBuilder = new StringBuilder(12);
 
+    [Header("UI Messages")]
+    [Tooltip("Text element to display power-up messages like 'MACHINE GUN'. Assign in Inspector.")]
+    public TextMeshProUGUI powerUpMessageTextTMP;
+    [Tooltip("How long power-up messages should stay on screen (seconds).")]
+    public float powerUpMessageDuration = 2.0f;
+    [Tooltip("How quickly the power-up message text flashes (duration of one 'on' or 'off' state in seconds).")]
+    public float powerUpMessageFlashInterval = 0.1f;
+    [Tooltip("The minimum alpha value for the text during flashing (0 = fully transparent, 1 = fully opaque).")]
+    [Range(0f, 1f)]
+    public float powerUpMessageMinFlashAlpha = 0.2f;
+    [Tooltip("The alpha value for the text when it's in its 'bright' flash state (0 = fully transparent, 1 = fully opaque). Set this to the desired initial brightness of the text.")] // << NEW/MODIFIED
+    [Range(0f, 1f)]
+    public float powerUpMessageMaxFlashAlpha = 1.0f; // << NEW/MODIFIED - Default to fully opaque
+
+
     private Camera mainCamera;
 
     [Header("Game Over Settings")]
@@ -28,6 +44,8 @@ public class GameManager : MonoBehaviour
     public Button restartButton;
 
     private bool isGameOver = false;
+    private Coroutine _powerUpMessageCoroutine;
+    private Color _initialPowerUpMessageColor; // To store the very first color set in the editor
 
     void Awake()
     {
@@ -40,14 +58,26 @@ public class GameManager : MonoBehaviour
         mainCamera = Camera.main;
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
 
+        // ... (other null checks)
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
         if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
         if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned!"); enabled = false; return; }
-        if (powerUpSpawner == null) { Debug.LogWarning("PowerUpSpawner not assigned! Power-ups will not spawn."); } // << ADD THIS NULL CHECK
+        if (powerUpSpawner == null) { Debug.LogWarning("PowerUpSpawner not assigned! Power-ups will not spawn."); }
 
 
         if (scoreTextTMP == null) Debug.LogWarning("Score Text (TextMeshPro) UI not assigned.");
         if (timerTextTMP == null) Debug.LogWarning("Timer Text (TextMeshPro) UI not assigned.");
+
+        if (powerUpMessageTextTMP == null)
+        {
+            Debug.LogWarning("Power-Up Message Text (TextMeshPro) UI not assigned in GameManager. Messages will not be displayed.");
+        }
+        else
+        {
+            // Store the initial color ONLY ONCE at the very start
+            _initialPowerUpMessageColor = powerUpMessageTextTMP.color;
+            powerUpMessageTextTMP.gameObject.SetActive(false);
+        }
 
 
         if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
@@ -78,9 +108,22 @@ public class GameManager : MonoBehaviour
         isGameOver = false;
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
+        // Ensure power-up message is reset and coroutine stopped
+        if (_powerUpMessageCoroutine != null)
+        {
+            StopCoroutine(_powerUpMessageCoroutine);
+            _powerUpMessageCoroutine = null;
+        }
+        if (powerUpMessageTextTMP != null)
+        {
+            // Reset to initial color and hide
+            powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // << RESET COLOR
+            powerUpMessageTextTMP.gameObject.SetActive(false);
+        }
+
         ClearAllProjectiles();
         ClearAllEnemies();
-        ClearAllPowerUps(); // << ADD THIS CALL
+        ClearAllPowerUps();
 
         if (shootingController != null)
         {
@@ -102,18 +145,19 @@ public class GameManager : MonoBehaviour
 
         if (enemySpawner != null)
         {
-            enemySpawner.enabled = true; // Ensure it's enabled
+            enemySpawner.enabled = true;
             enemySpawner.ResetSpawner();
         }
-        if (powerUpSpawner != null) // << ADD THIS BLOCK
+        if (powerUpSpawner != null)
         {
-            powerUpSpawner.enabled = true; // Ensure it's enabled
+            powerUpSpawner.enabled = true;
             powerUpSpawner.ResetSpawner();
         }
 
         Debug.Log($"Game Started! Score: {currentScore}. Timer reset.");
     }
 
+    // ... (ClearAllEnemies, ClearAllProjectiles, ClearAllPowerUps, CheckGameOverCondition methods remain the same)
     void ClearAllEnemies()
     {
         GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
@@ -128,9 +172,9 @@ public class GameManager : MonoBehaviour
         Debug.Log($"Cleared {projectiles.Length} projectiles.");
     }
 
-    void ClearAllPowerUps() // << NEW METHOD
+    void ClearAllPowerUps()
     {
-        GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp"); // Make sure your power-up prefab is tagged "PowerUp"
+        GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp");
         foreach (GameObject powerUp in powerUps)
         {
             Destroy(powerUp);
@@ -157,24 +201,39 @@ public class GameManager : MonoBehaviour
         if (activeBlockCount > 0 && allBlocksBelowLine) EndGame();
     }
 
+
     void EndGame()
     {
         if (isGameOver) return;
+
         isGameOver = true;
         Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}");
 
         if (gameOverPanel != null) gameOverPanel.SetActive(true);
         if (shootingController != null) shootingController.enabled = false;
         if (enemySpawner != null) enemySpawner.enabled = false;
-        if (powerUpSpawner != null) powerUpSpawner.enabled = false; // << ADD THIS
+        if (powerUpSpawner != null) powerUpSpawner.enabled = false;
+
+        // Ensure power-up message is reset and coroutine stopped on Game Over as well
+        if (_powerUpMessageCoroutine != null)
+        {
+            StopCoroutine(_powerUpMessageCoroutine);
+            _powerUpMessageCoroutine = null;
+        }
+        if (powerUpMessageTextTMP != null)
+        {
+            powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // << RESET COLOR
+            powerUpMessageTextTMP.gameObject.SetActive(false);
+        }
     }
 
     public void RestartGame()
     {
-        Debug.Log("RestartGame button clicked.");
+        Debug.Log("RestartGame button clicked. Initiating StartNewGame sequence.");
         StartNewGame();
     }
 
+    // ... (AddScore, ResetScoreOnNewTower, UpdateScoreUI, UpdateTimerUI, FormatTime, ToggleMachineGunMode remain the same)
     public void AddScore(int amount)
     {
         if (isGameOver) return;
@@ -209,14 +268,60 @@ public class GameManager : MonoBehaviour
         return timeStringBuilder.ToString();
     }
 
-    // This method in GameManager now calls the updated ToggleMachineGunMode in ShootingController
-    // which is a manual override. The power-up uses ActivateMachineGunForDuration directly.
     public void ToggleMachineGunMode()
     {
         if (shootingController != null && !isGameOver)
         {
             shootingController.ToggleMachineGunMode();
         }
+    }
+
+
+    public void ShowPowerUpMessage(string message)
+    {
+        if (powerUpMessageTextTMP == null) return;
+
+        if (_powerUpMessageCoroutine != null)
+        {
+            StopCoroutine(_powerUpMessageCoroutine);
+            // No need to nullify _powerUpMessageCoroutine here, it will be reassigned.
+        }
+        powerUpMessageTextTMP.text = message;
+        // The coroutine will now handle setting it active and flashing
+        _powerUpMessageCoroutine = StartCoroutine(DisplayAndFlashPowerUpMessageCoroutine());
+    }
+
+    private IEnumerator DisplayAndFlashPowerUpMessageCoroutine()
+    {
+        if (powerUpMessageTextTMP == null) yield break;
+
+        // Use the stored _initialPowerUpMessageColor's RGB values
+        // but for alpha, use the new powerUpMessageMaxFlashAlpha for the bright state.
+        // This ensures we use the RGB from the editor, but control the bright alpha via a public field.
+        Color baseFlashColor = new Color(_initialPowerUpMessageColor.r, _initialPowerUpMessageColor.g, _initialPowerUpMessageColor.b, powerUpMessageMaxFlashAlpha);
+        powerUpMessageTextTMP.color = baseFlashColor; // Set initial bright state
+        powerUpMessageTextTMP.gameObject.SetActive(true);
+
+
+        float elapsedTime = 0f;
+        bool currentlyBright = true; // Start with the bright state (already set above)
+
+        while (elapsedTime < powerUpMessageDuration)
+        {
+            // Wait first, then toggle, so the initial bright state is shown for flashInterval
+            yield return new WaitForSeconds(powerUpMessageFlashInterval);
+            elapsedTime += powerUpMessageFlashInterval;
+            if (elapsedTime >= powerUpMessageDuration) break; // Exit if duration met after wait
+
+            currentlyBright = !currentlyBright;
+            float targetAlpha = currentlyBright ? powerUpMessageMaxFlashAlpha : powerUpMessageMinFlashAlpha;
+            powerUpMessageTextTMP.color = new Color(baseFlashColor.r, baseFlashColor.g, baseFlashColor.b, targetAlpha);
+        }
+
+        // After duration, hide the text and reset its color to the absolute initial state
+        powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
+        powerUpMessageTextTMP.gameObject.SetActive(false);
+        _powerUpMessageCoroutine = null;
     }
 
     void OnDestroy()
