@@ -7,15 +7,11 @@ public class GameManager : MonoBehaviour
     public static GameManager Instance;
 
     public TowerGenerator towerGenerator;
-    public GameObject projectilePrefab;
-    public Transform shootSpawnPoint;
-    public float shootForce = 30f;
-    // Removed: public int maxTries = 3;
+    public ShootingController shootingController; // Reference to our new ShootingController
 
     public TextMeshProUGUI scoreTextTMP; // Assign your TextMeshPro UI element here
     private int currentScore;
 
-    // Removed: private int currentTries;
     private Camera mainCamera;
 
     void Awake()
@@ -29,16 +25,7 @@ public class GameManager : MonoBehaviour
         mainCamera = Camera.main;
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
-        if (projectilePrefab == null) { Debug.LogError("Projectile Prefab not assigned!"); enabled = false; return; }
-
-        if (shootSpawnPoint == null)
-        {
-            GameObject defaultSpawn = new GameObject("DefaultShootSpawn");
-            defaultSpawn.transform.SetParent(mainCamera.transform);
-            defaultSpawn.transform.localPosition = new Vector3(0, -0.2f, 1f);
-            shootSpawnPoint = defaultSpawn.transform;
-            Debug.LogWarning("ShootSpawnPoint not assigned. Created default.");
-        }
+        if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
 
         if (scoreTextTMP == null)
         {
@@ -48,56 +35,13 @@ public class GameManager : MonoBehaviour
         StartNewGame(); // Initialize the game, build tower, reset score
     }
 
-    void Update()
-    {
-        if (Input.GetMouseButtonDown(0))
-        {
-            Shoot(); // Always allow shooting
-        }
-    }
-
     void StartNewGame() // This method now sets up the game once
     {
         towerGenerator.ClearTower();
         towerGenerator.GenerateTower();
-        // Removed: currentTries = maxTries;
         currentScore = 0;
         UpdateScoreUI();
         Debug.Log($"Game Started! Unlimited Ammo. Score: {currentScore}. Tap/Click to shoot.");
-    }
-
-    void Shoot()
-    {
-        if (projectilePrefab == null || shootSpawnPoint == null || mainCamera == null) return;
-
-        // Removed: currentTries--;
-        Debug.Log("Shot fired!"); // Updated log message
-
-        Vector3 screenTapPosition = Input.mousePosition;
-        Ray ray = mainCamera.ScreenPointToRay(screenTapPosition);
-        RaycastHit hitInfo;
-        Vector3 targetPoint;
-
-        if (Physics.Raycast(ray, out hitInfo, 200f))
-        {
-            targetPoint = hitInfo.point;
-        }
-        else
-        {
-            targetPoint = ray.GetPoint(100f);
-        }
-
-        Vector3 directionToTarget = (targetPoint - shootSpawnPoint.position).normalized;
-        Quaternion initialRotation = Quaternion.LookRotation(directionToTarget);
-
-        GameObject projectileInstance = Instantiate(projectilePrefab, shootSpawnPoint.position, initialRotation);
-        if (projectileInstance.GetComponent<Projectile>() == null) projectileInstance.AddComponent<Projectile>();
-
-        Rigidbody rb = projectileInstance.GetComponent<Rigidbody>();
-        if (rb != null) rb.AddForce(directionToTarget * shootForce, ForceMode.Impulse);
-        else Debug.LogError("Projectile prefab missing Rigidbody!");
-
-        // Removed: The block checking if currentTries <= 0 and logging "Last try used!"
     }
 
     public void AddScore(int amount)
@@ -119,6 +63,15 @@ public class GameManager : MonoBehaviour
         if (scoreTextTMP != null)
         {
             scoreTextTMP.text = "Score: " + currentScore;
+        }
+    }
+
+    // Method to toggle machine gun mode from UI or other game logic
+    public void ToggleMachineGunMode()
+    {
+        if (shootingController != null)
+        {
+            shootingController.ToggleMachineGunMode();
         }
     }
 }
