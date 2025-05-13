@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine.UI;
 using System.Text;
 using System.Collections;
+using System.Collections.Generic; // For List if needed later
 
 public class GameManager : MonoBehaviour
 {
@@ -22,19 +23,13 @@ public class GameManager : MonoBehaviour
     private StringBuilder timeStringBuilder = new StringBuilder(12);
 
     [Header("UI Messages")]
-    [Tooltip("Text element to display power-up messages like 'MACHINE GUN'. Assign in Inspector.")]
     public TextMeshProUGUI powerUpMessageTextTMP;
-    [Tooltip("How long power-up messages should stay on screen (seconds).")]
     public float powerUpMessageDuration = 2.0f;
-    [Tooltip("How quickly the power-up message text flashes (duration of one 'on' or 'off' state in seconds).")]
     public float powerUpMessageFlashInterval = 0.1f;
-    [Tooltip("The minimum alpha value for the text during flashing (0 = fully transparent, 1 = fully opaque).")]
     [Range(0f, 1f)]
     public float powerUpMessageMinFlashAlpha = 0.2f;
-    [Tooltip("The alpha value for the text when it's in its 'bright' flash state (0 = fully transparent, 1 = fully opaque). Set this to the desired initial brightness of the text.")] // << NEW/MODIFIED
     [Range(0f, 1f)]
-    public float powerUpMessageMaxFlashAlpha = 1.0f; // << NEW/MODIFIED - Default to fully opaque
-
+    public float powerUpMessageMaxFlashAlpha = 1.0f;
 
     private Camera mainCamera;
 
@@ -43,14 +38,39 @@ public class GameManager : MonoBehaviour
     public GameObject gameOverPanel;
     public Button restartButton;
 
+    // >>> NEW: Enemy Hit Sounds
+    [Header("Enemy Hit Sounds")]
+    [Tooltip("Assign different sound clips for enemy hits. One will be chosen randomly.")]
+    public AudioClip[] enemyHitSounds;
+    [Tooltip("Default volume for enemy hit sounds.")]
+    public float enemyHitSoundVolume = 0.8f;
+    // <<< END NEW
+
     private bool isGameOver = false;
     private Coroutine _powerUpMessageCoroutine;
-    private Color _initialPowerUpMessageColor; // To store the very first color set in the editor
+    private Color _initialPowerUpMessageColor;
 
     void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
+
+        // >>> NEW: Validate enemyHitSounds
+        if (enemyHitSounds == null || enemyHitSounds.Length == 0)
+        {
+            Debug.LogWarning("Enemy Hit Sounds array is not assigned or is empty in GameManager. No sounds will play on enemy hit.");
+        }
+        else
+        {
+            for (int i = 0; i < enemyHitSounds.Length; i++)
+            {
+                if (enemyHitSounds[i] == null)
+                {
+                    Debug.LogWarning($"EnemyHitSounds element at index {i} in GameManager is not assigned. This sound will be skipped if chosen randomly.");
+                }
+            }
+        }
+        // <<< END NEW
     }
 
     void Start()
@@ -58,7 +78,6 @@ public class GameManager : MonoBehaviour
         mainCamera = Camera.main;
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
 
-        // ... (other null checks)
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
         if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
         if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned!"); enabled = false; return; }
@@ -74,11 +93,9 @@ public class GameManager : MonoBehaviour
         }
         else
         {
-            // Store the initial color ONLY ONCE at the very start
             _initialPowerUpMessageColor = powerUpMessageTextTMP.color;
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
-
 
         if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
         gameOverPanel.SetActive(false);
@@ -96,7 +113,6 @@ public class GameManager : MonoBehaviour
     void Update()
     {
         if (isGameOver) return;
-
         gameTimeElapsed += Time.deltaTime;
         UpdateTimerUI();
         CheckGameOverCondition();
@@ -108,7 +124,6 @@ public class GameManager : MonoBehaviour
         isGameOver = false;
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
-        // Ensure power-up message is reset and coroutine stopped
         if (_powerUpMessageCoroutine != null)
         {
             StopCoroutine(_powerUpMessageCoroutine);
@@ -116,8 +131,7 @@ public class GameManager : MonoBehaviour
         }
         if (powerUpMessageTextTMP != null)
         {
-            // Reset to initial color and hide
-            powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // << RESET COLOR
+            powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
@@ -139,7 +153,6 @@ public class GameManager : MonoBehaviour
 
         currentScore = 0;
         UpdateScoreUI();
-
         gameTimeElapsed = 0f;
         UpdateTimerUI();
 
@@ -153,11 +166,9 @@ public class GameManager : MonoBehaviour
             powerUpSpawner.enabled = true;
             powerUpSpawner.ResetSpawner();
         }
-
         Debug.Log($"Game Started! Score: {currentScore}. Timer reset.");
     }
 
-    // ... (ClearAllEnemies, ClearAllProjectiles, ClearAllPowerUps, CheckGameOverCondition methods remain the same)
     void ClearAllEnemies()
     {
         GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
@@ -175,13 +186,9 @@ public class GameManager : MonoBehaviour
     void ClearAllPowerUps()
     {
         GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp");
-        foreach (GameObject powerUp in powerUps)
-        {
-            Destroy(powerUp);
-        }
+        foreach (GameObject powerUp in powerUps) Destroy(powerUp);
         Debug.Log($"Cleared {powerUps.Length} power-ups.");
     }
-
 
     void CheckGameOverCondition()
     {
@@ -201,11 +208,9 @@ public class GameManager : MonoBehaviour
         if (activeBlockCount > 0 && allBlocksBelowLine) EndGame();
     }
 
-
     void EndGame()
     {
         if (isGameOver) return;
-
         isGameOver = true;
         Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}");
 
@@ -214,7 +219,6 @@ public class GameManager : MonoBehaviour
         if (enemySpawner != null) enemySpawner.enabled = false;
         if (powerUpSpawner != null) powerUpSpawner.enabled = false;
 
-        // Ensure power-up message is reset and coroutine stopped on Game Over as well
         if (_powerUpMessageCoroutine != null)
         {
             StopCoroutine(_powerUpMessageCoroutine);
@@ -222,7 +226,7 @@ public class GameManager : MonoBehaviour
         }
         if (powerUpMessageTextTMP != null)
         {
-            powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // << RESET COLOR
+            powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
     }
@@ -233,7 +237,6 @@ public class GameManager : MonoBehaviour
         StartNewGame();
     }
 
-    // ... (AddScore, ResetScoreOnNewTower, UpdateScoreUI, UpdateTimerUI, FormatTime, ToggleMachineGunMode remain the same)
     public void AddScore(int amount)
     {
         if (isGameOver) return;
@@ -276,7 +279,6 @@ public class GameManager : MonoBehaviour
         }
     }
 
-
     public void ShowPowerUpMessage(string message)
     {
         if (powerUpMessageTextTMP == null) return;
@@ -284,10 +286,8 @@ public class GameManager : MonoBehaviour
         if (_powerUpMessageCoroutine != null)
         {
             StopCoroutine(_powerUpMessageCoroutine);
-            // No need to nullify _powerUpMessageCoroutine here, it will be reassigned.
         }
         powerUpMessageTextTMP.text = message;
-        // The coroutine will now handle setting it active and flashing
         _powerUpMessageCoroutine = StartCoroutine(DisplayAndFlashPowerUpMessageCoroutine());
     }
 
@@ -295,34 +295,52 @@ public class GameManager : MonoBehaviour
     {
         if (powerUpMessageTextTMP == null) yield break;
 
-        // Use the stored _initialPowerUpMessageColor's RGB values
-        // but for alpha, use the new powerUpMessageMaxFlashAlpha for the bright state.
-        // This ensures we use the RGB from the editor, but control the bright alpha via a public field.
         Color baseFlashColor = new Color(_initialPowerUpMessageColor.r, _initialPowerUpMessageColor.g, _initialPowerUpMessageColor.b, powerUpMessageMaxFlashAlpha);
-        powerUpMessageTextTMP.color = baseFlashColor; // Set initial bright state
+        powerUpMessageTextTMP.color = baseFlashColor;
         powerUpMessageTextTMP.gameObject.SetActive(true);
 
-
         float elapsedTime = 0f;
-        bool currentlyBright = true; // Start with the bright state (already set above)
+        bool currentlyBright = true;
 
         while (elapsedTime < powerUpMessageDuration)
         {
-            // Wait first, then toggle, so the initial bright state is shown for flashInterval
             yield return new WaitForSeconds(powerUpMessageFlashInterval);
             elapsedTime += powerUpMessageFlashInterval;
-            if (elapsedTime >= powerUpMessageDuration) break; // Exit if duration met after wait
+            if (elapsedTime >= powerUpMessageDuration) break;
 
             currentlyBright = !currentlyBright;
             float targetAlpha = currentlyBright ? powerUpMessageMaxFlashAlpha : powerUpMessageMinFlashAlpha;
             powerUpMessageTextTMP.color = new Color(baseFlashColor.r, baseFlashColor.g, baseFlashColor.b, targetAlpha);
         }
 
-        // After duration, hide the text and reset its color to the absolute initial state
         powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
         powerUpMessageTextTMP.gameObject.SetActive(false);
         _powerUpMessageCoroutine = null;
     }
+
+    // >>> NEW: Method to play enemy hit sound
+    public void PlayEnemyHitSound(Vector3 position)
+    {
+        if (isGameOver) return; // Don't play sounds if game is over
+
+        if (enemyHitSounds != null && enemyHitSounds.Length > 0)
+        {
+            int randomIndex = Random.Range(0, enemyHitSounds.Length);
+            AudioClip clipToPlay = enemyHitSounds[randomIndex];
+            if (clipToPlay != null)
+            {
+                // PlayClipAtPoint creates a temporary AudioSource at the given position,
+                // plays the clip, and then destroys the AudioSource.
+                // Ideal for one-shot 3D sounds.
+                AudioSource.PlayClipAtPoint(clipToPlay, position, enemyHitSoundVolume);
+            }
+            else
+            {
+                Debug.LogWarning($"Randomly selected enemy hit sound at index {randomIndex} in GameManager is null. No sound played.");
+            }
+        }
+    }
+    // <<< END NEW
 
     void OnDestroy()
     {
