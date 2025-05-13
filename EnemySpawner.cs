@@ -40,10 +40,10 @@ public class EnemySpawner : MonoBehaviour
     public float maxDifficultyTime = 120f;
 
     [Header("Spawn Positioning")]
-    [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")] // MODIFIED TOOLTIP
+    [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")]
     [Range(0.05f, 0.95f)]
     public float spawnHeightMin = 0.1f;
-    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")] // MODIFIED TOOLTIP
+    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default. If tower exists, its top will be used as max.")] // MODIFIED TOOLTIP
     [Range(0.05f, 0.95f)]
     public float spawnHeightMax = 0.9f;
     [Tooltip("How far off-screen (in world units) the enemy should spawn horizontally.")]
@@ -106,7 +106,6 @@ public class EnemySpawner : MonoBehaviour
                 Debug.LogWarning($"Enemy Definition '{enemyDef.prefab.name}' has maxBaseSpeed ({enemyDef.maxBaseSpeed}) < minBaseSpeed ({enemyDef.minBaseSpeed}). Max speed will be treated as min speed.", this);
             }
 
-            // << NEW VALIDATION >>
             if (enemyDef.overrideGlobalSpawnHeight)
             {
                 if (enemyDef.enemySpecificSpawnHeightMax < enemyDef.enemySpecificSpawnHeightMin)
@@ -114,7 +113,6 @@ public class EnemySpawner : MonoBehaviour
                     Debug.LogWarning($"Enemy Definition '{enemyDef.prefab.name}' has specific spawn height max ({enemyDef.enemySpecificSpawnHeightMax}) < min ({enemyDef.enemySpecificSpawnHeightMin}). Max height will be treated as min height.", this);
                 }
             }
-            // << END NEW VALIDATION >>
         }
 
 
@@ -214,12 +212,54 @@ public class EnemySpawner : MonoBehaviour
         return availableEnemies.LastOrDefault();
     }
 
+    /// <summary>
+    /// Gets the viewport Y-coordinate of the highest tower block.
+    /// Returns float.NegativeInfinity if tower/blocks not found or camera not set.
+    /// </summary>
+    private float GetHighestTowerBlockViewportY()
+    {
+        if (mainCamera == null || GameManager.Instance == null || GameManager.Instance.towerGenerator == null)
+        {
+            return float.NegativeInfinity;
+        }
+
+        List<GameObject> towerBlocks = GameManager.Instance.towerGenerator.CurrentTowerBlocks;
+        if (towerBlocks == null || towerBlocks.Count == 0)
+        {
+            return float.NegativeInfinity;
+        }
+
+        float maxY = float.NegativeInfinity;
+        bool foundBlock = false;
+        foreach (GameObject block in towerBlocks)
+        {
+            if (block != null) // Check for destroyed blocks that might still be in the list
+            {
+                maxY = Mathf.Max(maxY, block.transform.position.y);
+                foundBlock = true;
+            }
+        }
+
+        if (!foundBlock)
+        {
+            return float.NegativeInfinity; // All blocks in list were null or list was effectively empty
+        }
+
+        // Convert the highest world Y to viewport Y.
+        // The X and Z of worldPointAtMaxY don't affect the resulting viewport Y,
+        // but Z distance from camera is implicitly used by WorldToViewportPoint.
+        // Using spawnZCoordinate for the Z of this temporary point is consistent.
+        Vector3 worldPointAtMaxY = new Vector3(0, maxY, spawnZCoordinate);
+        Vector3 viewportPoint = mainCamera.WorldToViewportPoint(worldPointAtMaxY);
+
+        return viewportPoint.y;
+    }
+
     void SpawnEnemy()
     {
         EnemyDefinition enemyToSpawn = SelectEnemyToSpawn();
         if (enemyToSpawn == null || enemyToSpawn.prefab == null)
         {
-            // Debug.LogWarning("Could not select an enemy to spawn or prefab is null.");
             return;
         }
 
@@ -232,25 +272,52 @@ public class EnemySpawner : MonoBehaviour
             default: spawnOnLeft = Random.value > 0.5f; break;
         }
 
-        float currentActiveSpawnHeightMin = spawnHeightMin;
-        float currentActiveSpawnHeightMax = spawnHeightMax;
+        // --- Determine Spawn Height Min and Max ---
+        float actualSpawnHeightMin;
+        float baseSpawnHeightMax; // Initial max before considering tower height
 
         if (enemyToSpawn.overrideGlobalSpawnHeight)
         {
-            currentActiveSpawnHeightMin = enemyToSpawn.enemySpecificSpawnHeightMin;
-            currentActiveSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
+            actualSpawnHeightMin = enemyToSpawn.enemySpecificSpawnHeightMin;
+            baseSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
+            // Ensure enemy-specific max is not less than its min
+            if (baseSpawnHeightMax < actualSpawnHeightMin)
+            {
+                baseSpawnHeightMax = actualSpawnHeightMin;
+            }
         }
-
-        if (currentActiveSpawnHeightMax < currentActiveSpawnHeightMin)
+        else
         {
-            currentActiveSpawnHeightMax = currentActiveSpawnHeightMin;
+            actualSpawnHeightMin = spawnHeightMin; // Global min
+            baseSpawnHeightMax = spawnHeightMax;   // Global max
         }
 
-        float randomViewportY = Random.Range(currentActiveSpawnHeightMin, currentActiveSpawnHeightMax);
+        // Attempt to use tower's highest block for the max spawn height
+        float finalSpawnHeightMax = baseSpawnHeightMax; // Default to inspector/enemy setting
+        float highestTowerViewportY = GetHighestTowerBlockViewportY();
+
+        if (highestTowerViewportY > float.NegativeInfinity) // Check if a valid tower Y was found
+        {
+            // Tower's top Y becomes the new max spawn height, clamped to reasonable screen limits
+            finalSpawnHeightMax = Mathf.Clamp(highestTowerViewportY, 0.05f, 0.95f);
+        }
+        // else, finalSpawnHeightMax remains baseSpawnHeightMax (from inspector/enemy settings)
+
+        // Ensure the final max spawn height is not less than the minimum spawn height.
+        // If tower top is very low, enemies will spawn at actualSpawnHeightMin.
+        if (finalSpawnHeightMax < actualSpawnHeightMin)
+        {
+            finalSpawnHeightMax = actualSpawnHeightMin;
+        }
+        // --- End Spawn Height Min and Max Determination ---
+
+        float randomViewportY = Random.Range(actualSpawnHeightMin, finalSpawnHeightMax);
         float viewportX = spawnOnLeft ? 0f : 1f;
-        float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z); // Use distance for correct perspective
-        Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
+        // Use distance from camera to spawnZCoordinate for correct perspective projection
+        float distanceToSpawnPlane = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
+        Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distanceToSpawnPlane);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
+
         float spawnX = spawnOnLeft ? (edgeWorldPos.x - horizontalSpawnBuffer) : (edgeWorldPos.x + horizontalSpawnBuffer);
         Vector3 spawnPosition = new Vector3(spawnX, edgeWorldPos.y, spawnZCoordinate);
 
@@ -264,40 +331,30 @@ public class EnemySpawner : MonoBehaviour
             return;
         }
         rb.useGravity = false;
-        rb.isKinematic = false; // Ensure it can be moved by velocity
-        rb.linearVelocity = Vector3.zero; // Reset any physics from instantiation
-        rb.angularVelocity = Vector3.zero; // Reset any physics from instantiation
+        rb.isKinematic = false;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
 
-        // Calculate current speed based on curves and enemy definition
         float speedMultiplier = 1f;
         if (speedMultiplierCurve != null && speedMultiplierCurve.keys.Length > 0)
         {
             float timeProgress = Mathf.Clamp01(currentGameTime / maxDifficultyTime);
             float curveDuration = speedMultiplierCurve.keys[speedMultiplierCurve.length - 1].time;
-            if (curveDuration <= 0f) curveDuration = 1f; // Avoid division by zero if curve is not set up properly
+            if (curveDuration <= 0f) curveDuration = 1f;
             speedMultiplier = speedMultiplierCurve.Evaluate(timeProgress * curveDuration);
         }
 
         float currentEnemyMinSpeed = enemyToSpawn.minBaseSpeed * speedMultiplier;
         float currentEnemyMaxSpeed = enemyToSpawn.maxBaseSpeed * speedMultiplier;
 
-        // Ensure max is not less than min after multiplication
-        if (currentEnemyMaxSpeed < currentEnemyMinSpeed)
-        {
-            currentEnemyMaxSpeed = currentEnemyMinSpeed;
-        }
-        // Ensure speeds are positive
+        if (currentEnemyMaxSpeed < currentEnemyMinSpeed) currentEnemyMaxSpeed = currentEnemyMinSpeed;
         currentEnemyMinSpeed = Mathf.Max(0.01f, currentEnemyMinSpeed);
         currentEnemyMaxSpeed = Mathf.Max(currentEnemyMinSpeed, currentEnemyMaxSpeed);
-
 
         float speed = Random.Range(currentEnemyMinSpeed, currentEnemyMaxSpeed);
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
         rb.linearVelocity = launchDirection * speed;
 
-        // ---------------------------------------------------------------------------
-        // << NEW CODE FOR SPINNING BEHAVIOR INITIALIZATION >>
-        // ---------------------------------------------------------------------------
         if (enemyToSpawn.isSpinner)
         {
             SpinningEnemy spinnerComponent = enemyInstance.GetComponent<SpinningEnemy>();
@@ -307,20 +364,14 @@ public class EnemySpawner : MonoBehaviour
             }
             else
             {
-                Debug.LogWarning($"Enemy '{enemyInstance.name}' is marked as 'isSpinner' in its EnemyDefinition, " +
-                                 $"but the SpinningEnemy component was not found on the prefab. It will not spin.", enemyInstance);
+                Debug.LogWarning($"Enemy '{enemyInstance.name}' is marked as 'isSpinner' but SpinningEnemy component not found.", enemyInstance);
             }
         }
-        // ---------------------------------------------------------------------------
 
-        // Handle lifetime and fade out
         if (enemyToSpawn.lifetime > 0)
         {
             FadeOutAndDestroy fader = enemyInstance.GetComponent<FadeOutAndDestroy>();
-            if (fader == null)
-            {
-                fader = enemyInstance.AddComponent<FadeOutAndDestroy>();
-            }
+            if (fader == null) fader = enemyInstance.AddComponent<FadeOutAndDestroy>();
             fader.InitiateFadeOut(enemyToSpawn.lifetime, enemyFadeOutDuration);
         }
     }
