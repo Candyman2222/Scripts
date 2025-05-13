@@ -30,7 +30,10 @@ public class ShootingController : MonoBehaviour
 
     [Header("Sound Effects")]
     [Tooltip("Assign 4 (or more) different sound clips for shooting. One will be chosen randomly.")]
-    public AudioClip[] shootSounds; // << CHANGED: Now an array of AudioClips
+    public AudioClip[] shootSounds;
+    [Tooltip("Volume for the shooting sound effects (0.0 to 1.0).")]
+    [Range(0f, 1f)] // This attribute gives you a slider in the Inspector
+    public float shootSoundVolume = 0.8f; // << NEW: Volume control, default to 80%
 
     private Camera mainCamera;
     private AudioSource audioSource;
@@ -66,14 +69,12 @@ public class ShootingController : MonoBehaviour
         }
         audioSource.playOnAwake = false;
 
-        // << NEW: Check the shootSounds array
         if (shootSounds == null || shootSounds.Length == 0)
         {
             Debug.LogWarning("Shoot Sounds array is not assigned or is empty in the Inspector. No sounds will play on shoot.");
         }
         else
         {
-            // Optional: Check if any elements in the array are null
             for (int i = 0; i < shootSounds.Length; i++)
             {
                 if (shootSounds[i] == null)
@@ -160,21 +161,20 @@ public class ShootingController : MonoBehaviour
             return;
         }
 
-        // << MODIFIED: Play a random shoot sound
         if (audioSource != null && shootSounds != null && shootSounds.Length > 0)
         {
             int randomIndex = Random.Range(0, shootSounds.Length);
             AudioClip clipToPlay = shootSounds[randomIndex];
-            if (clipToPlay != null) // Check if the selected clip is not null
+            if (clipToPlay != null)
             {
-                audioSource.PlayOneShot(clipToPlay);
+                // << MODIFIED: Use the shootSoundVolume when playing the clip
+                audioSource.PlayOneShot(clipToPlay, shootSoundVolume);
             }
             else
             {
                 Debug.LogWarning($"Randomly selected shoot sound at index {randomIndex} is null. No sound played for this shot.");
             }
         }
-        // End of modified sound code
 
         if (projectileLifetime > 0)
         {
