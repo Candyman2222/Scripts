@@ -1,24 +1,24 @@
 using UnityEngine;
 using System.Collections; // Required for IEnumerator
+using System.Collections.Generic; // Required for List if you prefer, but array is fine for fixed size
 
 public class ShootingController : MonoBehaviour
 {
-    [Header("Core Setup")] // Grouped core references
+    [Header("Core Setup")]
     public GameObject projectilePrefab;
     public Transform shootSpawnPoint;
 
-    [Header("Aiming Settings")] // New header for aiming-related parameters
+    [Header("Aiming Settings")]
     public float shootForce = 30f;
     [Tooltip("Adjusts the vertical aiming angle in degrees. Positive values aim higher, negative values aim lower. E.g., 5.0 for 5 degrees higher.")]
-    public float aimAngleAdjustment = 5.0f; // Defaulting to 5 degrees higher. Set to 0 for no adjustment.
-
+    public float aimAngleAdjustment = 5.0f;
     [Tooltip("Layer mask to determine what the aiming ray can hit.")]
-    public LayerMask aimLayerMask = ~0; // Initialize to 'Everything'
+    public LayerMask aimLayerMask = ~0;
 
     [Header("Machine Gun Settings")]
     [Tooltip("Time between shots in machine gun mode (seconds).")]
     public float machineGunFireRate = 0.1f;
-    private bool _isMachineGunActiveInternal = false; // Internal state for machine gun
+    private bool _isMachineGunActiveInternal = false;
     private Coroutine _timedMachineGunCoroutine = null;
     private float _nextFireTime = 0f;
 
@@ -28,9 +28,14 @@ public class ShootingController : MonoBehaviour
     [Tooltip("Duration of the fade-out effect for projectiles (seconds). Set to 0 to disable fade.")]
     public float projectileFadeOutDuration = 0.5f;
 
-    private Camera mainCamera;
+    [Header("Sound Effects")]
+    [Tooltip("Assign 4 (or more) different sound clips for shooting. One will be chosen randomly.")]
+    public AudioClip[] shootSounds; // << CHANGED: Now an array of AudioClips
 
-    void Start()
+    private Camera mainCamera;
+    private AudioSource audioSource;
+
+    void Awake()
     {
         mainCamera = Camera.main;
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
@@ -39,22 +44,45 @@ public class ShootingController : MonoBehaviour
         {
             Debug.LogError("Projectile Prefab not assigned!"); enabled = false; return;
         }
-        else
+        else if (!projectilePrefab.CompareTag("Projectile"))
         {
-            if (!projectilePrefab.CompareTag("Projectile"))
-            {
-                Debug.LogWarning($"Projectile prefab '{projectilePrefab.name}' is not tagged 'Projectile'. Restart logic might not clear it properly. Please add the tag.", projectilePrefab);
-            }
+            Debug.LogWarning($"Projectile prefab '{projectilePrefab.name}' is not tagged 'Projectile'. Restart logic might not clear it properly. Please add the tag.", projectilePrefab);
         }
 
         if (shootSpawnPoint == null)
         {
             GameObject defaultSpawn = new GameObject("DefaultShootSpawn");
             defaultSpawn.transform.SetParent(mainCamera.transform);
-            defaultSpawn.transform.localPosition = new Vector3(0, -0.2f, 1f); // Example position
+            defaultSpawn.transform.localPosition = new Vector3(0, -0.2f, 1f);
             shootSpawnPoint = defaultSpawn.transform;
             Debug.LogWarning("ShootSpawnPoint not assigned. Created default at camera's near plane.");
         }
+
+        audioSource = GetComponent<AudioSource>();
+        if (audioSource == null)
+        {
+            Debug.LogWarning("AudioSource component not found on this GameObject. Adding one automatically for shoot sounds.");
+            audioSource = gameObject.AddComponent<AudioSource>();
+        }
+        audioSource.playOnAwake = false;
+
+        // << NEW: Check the shootSounds array
+        if (shootSounds == null || shootSounds.Length == 0)
+        {
+            Debug.LogWarning("Shoot Sounds array is not assigned or is empty in the Inspector. No sounds will play on shoot.");
+        }
+        else
+        {
+            // Optional: Check if any elements in the array are null
+            for (int i = 0; i < shootSounds.Length; i++)
+            {
+                if (shootSounds[i] == null)
+                {
+                    Debug.LogWarning($"ShootSounds element at index {i} is not assigned. This sound will be skipped if chosen randomly.");
+                }
+            }
+        }
+
         ResetShooting();
     }
 
@@ -66,7 +94,7 @@ public class ShootingController : MonoBehaviour
         {
             if (Input.GetMouseButton(0) && Time.time >= _nextFireTime)
             {
-                _nextFireTime = Time.time + machineGunFireRate; // Set next fire time before shooting to prevent rapid fire if Shoot() takes time
+                _nextFireTime = Time.time + machineGunFireRate;
                 Shoot();
             }
         }
@@ -88,11 +116,9 @@ public class ShootingController : MonoBehaviour
         RaycastHit hitInfo;
         Vector3 targetPoint;
 
-        // MODIFIED RAYCAST: Use the aimLayerMask
-        if (Physics.Raycast(ray, out hitInfo, 200f, aimLayerMask)) // <<< ADD aimLayerMask HERE
+        if (Physics.Raycast(ray, out hitInfo, 200f, aimLayerMask))
         {
             targetPoint = hitInfo.point;
-            // Debug.Log($"Ray HIT: {hitInfo.collider.gameObject.name} on layer {LayerMask.LayerToName(hitInfo.collider.gameObject.layer)} at {hitInfo.point}");
         }
         else
         {
@@ -103,7 +129,6 @@ public class ShootingController : MonoBehaviour
                 if (distanceToSpawnPlane <= 0) distanceToSpawnPlane = 100f;
             }
             targetPoint = ray.GetPoint(distanceToSpawnPlane);
-            // Debug.Log($"Ray MISS. Using fallback point at {debugTargetPoint}");
         }
 
         Vector3 directionToTarget = (targetPoint - shootSpawnPoint.position).normalized;
@@ -134,6 +159,22 @@ public class ShootingController : MonoBehaviour
             Destroy(projectileInstance);
             return;
         }
+
+        // << MODIFIED: Play a random shoot sound
+        if (audioSource != null && shootSounds != null && shootSounds.Length > 0)
+        {
+            int randomIndex = Random.Range(0, shootSounds.Length);
+            AudioClip clipToPlay = shootSounds[randomIndex];
+            if (clipToPlay != null) // Check if the selected clip is not null
+            {
+                audioSource.PlayOneShot(clipToPlay);
+            }
+            else
+            {
+                Debug.LogWarning($"Randomly selected shoot sound at index {randomIndex} is null. No sound played for this shot.");
+            }
+        }
+        // End of modified sound code
 
         if (projectileLifetime > 0)
         {
