@@ -14,6 +14,10 @@ public class GameManager : MonoBehaviour
 
     private Camera mainCamera;
 
+    [Header("Game Over Settings")]
+    public float gameOverLineY = -5f; // Y-coordinate below which blocks contribute to game over
+    private bool isGameOver = false;
+
     void Awake()
     {
         if (Instance == null) Instance = this;
@@ -35,23 +39,83 @@ public class GameManager : MonoBehaviour
         StartNewGame(); // Initialize the game, build tower, reset score
     }
 
-    void StartNewGame() // This method now sets up the game once
+    void Update()
+    {
+        if (isGameOver)
+        {
+            return; // Don't do any game logic if game is over
+        }
+
+        CheckGameOverCondition();
+    }
+
+    void StartNewGame()
     {
         towerGenerator.ClearTower();
         towerGenerator.GenerateTower();
         currentScore = 0;
         UpdateScoreUI();
+        isGameOver = false; // Reset game over state
         Debug.Log($"Game Started! Unlimited Ammo. Score: {currentScore}. Tap/Click to shoot.");
+    }
+
+    void CheckGameOverCondition()
+    {
+        if (towerGenerator == null || towerGenerator.CurrentTowerBlocks == null || towerGenerator.CurrentTowerBlocks.Count == 0)
+        {
+            // No tower generated yet, or all blocks are already gone (e.g., cleared for a new game)
+            // In this case, the "all blocks fell" condition isn't met.
+            return;
+        }
+
+        bool allBlocksBelowLine = true;
+        int activeBlockCount = 0; // Count non-null blocks
+
+        foreach (GameObject block in towerGenerator.CurrentTowerBlocks)
+        {
+            if (block == null)
+            {
+                // This block might have been destroyed by other means.
+                // We'll effectively ignore it for the "still above line" check.
+                continue;
+            }
+            activeBlockCount++;
+
+            if (block.transform.position.y >= gameOverLineY)
+            {
+                allBlocksBelowLine = false; // Found at least one block still above or on the line
+                break; // No need to check further
+            }
+        }
+
+        // Only trigger game over if there were active blocks to check AND all of them are below the line.
+        if (activeBlockCount > 0 && allBlocksBelowLine)
+        {
+            EndGame();
+        }
+    }
+
+    void EndGame()
+    {
+        if (isGameOver) return; // Ensure EndGame is called only once
+
+        isGameOver = true;
+        Debug.Log("GAME OVER! All tower blocks have fallen below the line.");
+
+        // Future enhancements:
+        // - Disable shootingController: if (shootingController != null) shootingController.enabled = false;
+        // - Show a Game Over UI panel
+        // - Stop any other ongoing game processes
+        // - Offer a restart button
     }
 
     public void AddScore(int amount)
     {
+        if (isGameOver) return; // Don't add score if game is over
         currentScore += amount;
         UpdateScoreUI();
     }
 
-    // This method is no longer called by the "3 shots reset" logic.
-    // It will only be effective if called from elsewhere (e.g., if TowerGenerator itself calls it).
     public void ResetScoreOnNewTower()
     {
         currentScore = 0;
@@ -66,10 +130,9 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // Method to toggle machine gun mode from UI or other game logic
     public void ToggleMachineGunMode()
     {
-        if (shootingController != null)
+        if (shootingController != null && !isGameOver) // Prevent toggling if game is over
         {
             shootingController.ToggleMachineGunMode();
         }

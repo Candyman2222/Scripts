@@ -26,6 +26,10 @@ public class TowerGenerator : MonoBehaviour
 
     private List<GameObject> currentTowerBlocks = new List<GameObject>();
 
+    // Public getter for GameManager to access the blocks
+    public List<GameObject> CurrentTowerBlocks => currentTowerBlocks;
+
+
     public void GenerateTower()
     {
         ClearTower();
