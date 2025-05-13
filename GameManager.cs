@@ -1,6 +1,7 @@
 using UnityEngine;
 using TMPro; // Add this for TextMeshPro
 using UnityEngine.UI; // Required for Button
+using System.Text; // For StringBuilder, efficient string concatenation
 
 public class GameManager : MonoBehaviour
 {
@@ -8,10 +9,15 @@ public class GameManager : MonoBehaviour
 
     public TowerGenerator towerGenerator;
     public ShootingController shootingController;
-    public EnemySpawner enemySpawner; // << ADD THIS REFERENCE (Assign in Inspector)
+    public EnemySpawner enemySpawner;
 
     public TextMeshProUGUI scoreTextTMP;
     private int currentScore;
+
+    [Header("Timer Settings")] // Group timer related UI
+    public TextMeshProUGUI timerTextTMP; // << ADD THIS (Assign in Inspector)
+    private float gameTimeElapsed;
+    private StringBuilder timeStringBuilder = new StringBuilder(12); // Pre-allocate for "Time: MM:SS"
 
     private Camera mainCamera;
 
@@ -35,12 +41,17 @@ public class GameManager : MonoBehaviour
 
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
         if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
-        if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned! Enemy spawning will not work correctly on restart."); enabled = false; return; } // << NULL CHECK
+        if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned! Enemy spawning will not work correctly on restart."); enabled = false; return; }
 
         if (scoreTextTMP == null)
         {
             Debug.LogWarning("Score Text (TextMeshPro) UI not assigned in GameManager. Score will not be displayed.");
         }
+        if (timerTextTMP == null) // << ADD THIS NULL CHECK
+        {
+            Debug.LogWarning("Timer Text (TextMeshPro) UI not assigned in GameManager. Timer will not be displayed.");
+        }
+
 
         if (gameOverPanel == null)
         {
@@ -67,8 +78,13 @@ public class GameManager : MonoBehaviour
     {
         if (isGameOver)
         {
-            return;
+            return; // Don't update timer or check game over if already over
         }
+
+        // Update game timer
+        gameTimeElapsed += Time.deltaTime;
+        UpdateTimerUI();
+
         CheckGameOverCondition();
     }
 
@@ -88,7 +104,7 @@ public class GameManager : MonoBehaviour
         if (shootingController != null)
         {
             shootingController.enabled = true;
-            shootingController.ResetShooting(); // Reset its state
+            shootingController.ResetShooting();
         }
 
         if (towerGenerator != null)
@@ -100,12 +116,15 @@ public class GameManager : MonoBehaviour
         currentScore = 0;
         UpdateScoreUI();
 
+        gameTimeElapsed = 0f; // << RESET TIMER
+        UpdateTimerUI();      // << UPDATE TIMER DISPLAY TO 00:00
+
         if (enemySpawner != null)
         {
-            enemySpawner.ResetSpawner(); // Reset and start the spawner
+            enemySpawner.ResetSpawner();
         }
 
-        Debug.Log($"Game Started! Score: {currentScore}.");
+        Debug.Log($"Game Started! Score: {currentScore}. Timer reset.");
     }
 
     void ClearAllEnemies()
@@ -133,7 +152,6 @@ public class GameManager : MonoBehaviour
     {
         if (towerGenerator == null || towerGenerator.CurrentTowerBlocks == null || towerGenerator.CurrentTowerBlocks.Count == 0)
         {
-            // No tower or tower already cleared, might be mid-restart or initial setup
             return;
         }
 
@@ -166,11 +184,16 @@ public class GameManager : MonoBehaviour
         if (isGameOver) return;
 
         isGameOver = true;
-        Debug.Log("GAME OVER! All tower blocks have fallen below the line.");
+        // Timer will stop updating in Update() because of the isGameOver check
+        Debug.Log($"GAME OVER! All tower blocks have fallen below the line. Time survived: {FormatTime(gameTimeElapsed)}");
+
 
         if (gameOverPanel != null)
         {
             gameOverPanel.SetActive(true);
+            // You could also update a TextMeshProUGUI on the gameOverPanel with the final time here
+            // e.g., gameOverPanel.GetComponentInChildren<TextMeshProUGUI>(true).text = $"Time Survived: {FormatTime(gameTimeElapsed)}";
+            // (Make sure to tag or get the specific Text element correctly)
         }
 
         if (shootingController != null)
@@ -178,7 +201,6 @@ public class GameManager : MonoBehaviour
             shootingController.enabled = false;
         }
 
-        // Optionally disable enemy spawner on game over
         if (enemySpawner != null)
         {
             enemySpawner.enabled = false;
@@ -188,7 +210,6 @@ public class GameManager : MonoBehaviour
     public void RestartGame()
     {
         Debug.Log("RestartGame button clicked. Initiating StartNewGame sequence.");
-        // StartNewGame now contains all the reset logic
         StartNewGame();
     }
 
@@ -201,8 +222,6 @@ public class GameManager : MonoBehaviour
 
     public void ResetScoreOnNewTower()
     {
-        // This is called by TowerGenerator.ClearTower()
-        // If RestartGame also resets score, this is fine.
         currentScore = 0;
         UpdateScoreUI();
     }
@@ -211,9 +230,34 @@ public class GameManager : MonoBehaviour
     {
         if (scoreTextTMP != null)
         {
-            scoreTextTMP.text = "Score: " + currentScore;
+            scoreTextTMP.text = currentScore.ToString();
         }
     }
+
+    // << NEW METHOD TO UPDATE TIMER UI >>
+    void UpdateTimerUI()
+    {
+        if (timerTextTMP != null)
+        {
+            timerTextTMP.text = FormatTime(gameTimeElapsed);
+        }
+    }
+
+    // << HELPER METHOD TO FORMAT TIME >>
+    string FormatTime(float timeInSeconds)
+    {
+        int minutes = Mathf.FloorToInt(timeInSeconds / 60);
+        int seconds = Mathf.FloorToInt(timeInSeconds % 60);
+        // Using StringBuilder for slightly better performance than string.Format in Update, though for this it's minor.
+        timeStringBuilder.Clear();
+        timeStringBuilder.Append(minutes.ToString("00"));
+        timeStringBuilder.Append(":");
+        timeStringBuilder.Append(seconds.ToString("00"));
+        return timeStringBuilder.ToString();
+        // Or simply:
+        // return string.Format("Time: {0:00}:{1:00}", minutes, seconds);
+    }
+
 
     public void ToggleMachineGunMode()
     {
