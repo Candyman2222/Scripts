@@ -12,6 +12,9 @@ public class ShootingController : MonoBehaviour
     [Tooltip("Adjusts the vertical aiming angle in degrees. Positive values aim higher, negative values aim lower. E.g., 5.0 for 5 degrees higher.")]
     public float aimAngleAdjustment = 5.0f; // Defaulting to 5 degrees higher. Set to 0 for no adjustment.
 
+    [Tooltip("Layer mask to determine what the aiming ray can hit.")]
+    public LayerMask aimLayerMask = ~0; // Initialize to 'Everything'
+
     [Header("Machine Gun Settings")]
     [Tooltip("Time between shots in machine gun mode (seconds).")]
     public float machineGunFireRate = 0.1f;
@@ -85,52 +88,39 @@ public class ShootingController : MonoBehaviour
         RaycastHit hitInfo;
         Vector3 targetPoint;
 
-        if (Physics.Raycast(ray, out hitInfo, 200f))
+        // MODIFIED RAYCAST: Use the aimLayerMask
+        if (Physics.Raycast(ray, out hitInfo, 200f, aimLayerMask)) // <<< ADD aimLayerMask HERE
         {
             targetPoint = hitInfo.point;
+            // Debug.Log($"Ray HIT: {hitInfo.collider.gameObject.name} on layer {LayerMask.LayerToName(hitInfo.collider.gameObject.layer)} at {hitInfo.point}");
         }
         else
         {
-            float distanceToSpawnPlane = 100f; // Default distance if no specific plane known
-            // Check if GameManager and enemySpawner exist to refine distance
+            float distanceToSpawnPlane = 100f;
             if (GameManager.Instance != null && GameManager.Instance.enemySpawner != null)
             {
                 distanceToSpawnPlane = Mathf.Abs(shootSpawnPoint.position.z - GameManager.Instance.enemySpawner.spawnZCoordinate);
-                if (distanceToSpawnPlane <= 0) distanceToSpawnPlane = 100f; // Fallback if on the same plane or behind
+                if (distanceToSpawnPlane <= 0) distanceToSpawnPlane = 100f;
             }
             targetPoint = ray.GetPoint(distanceToSpawnPlane);
+            // Debug.Log($"Ray MISS. Using fallback point at {debugTargetPoint}");
         }
 
         Vector3 directionToTarget = (targetPoint - shootSpawnPoint.position).normalized;
 
-        // Fallback if targetPoint is exactly at shootSpawnPoint.position (e.g. aiming at self with center spawn)
         if (directionToTarget == Vector3.zero)
         {
-            directionToTarget = shootSpawnPoint.forward; // Default to spawn point's forward direction
+            directionToTarget = shootSpawnPoint.forward;
         }
 
-        // --- AIM ADJUSTMENT START ---
-        // Adjust aim angle if specified (e.g. to aim slightly higher)
-        if (Mathf.Abs(aimAngleAdjustment) > 0.001f) // Use a small epsilon for floating point comparison
+        if (Mathf.Abs(aimAngleAdjustment) > 0.001f)
         {
-            // The axis of rotation for pitching up/down is typically the camera's local right vector.
-            // This makes the projectile aim higher/lower relative to the camera's view.
             Vector3 rotationAxis = mainCamera.transform.right;
-
-            // Create the rotation quaternion.
-            // A positive aimAngleAdjustment means aiming higher (pitching up).
-            // Quaternion.AngleAxis applies counter-clockwise rotation when looking along the axis.
-            // For transform.right (X+), positive angle rotates Z+ (forward) towards Y+ (up).
             Quaternion angleOffsetRotation = Quaternion.AngleAxis(aimAngleAdjustment, rotationAxis);
-
-            // Apply the rotation to the direction vector.
-            // directionToTarget is already normalized and will remain normalized after quaternion multiplication.
             directionToTarget = angleOffsetRotation * directionToTarget;
         }
-        // --- AIM ADJUSTMENT END ---
 
         Quaternion initialRotation = Quaternion.LookRotation(directionToTarget);
-
         GameObject projectileInstance = Instantiate(projectilePrefab, shootSpawnPoint.position, initialRotation);
 
         Rigidbody rb = projectileInstance.GetComponent<Rigidbody>();
