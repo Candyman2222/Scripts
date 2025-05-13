@@ -24,8 +24,7 @@ public class EnemySpawner : MonoBehaviour
     [Header("General Spawning Behaviour")]
     [Tooltip("Which side of the screen should enemies spawn from?")]
     public SpawnSideOption spawnSide = SpawnSideOption.Random;
-    [Tooltip("How long each spawned enemy should exist before being automatically destroyed (seconds). Set to 0 for no auto-destroy.")]
-    public float enemyLifetime = 10.0f;
+    // Removed: public float enemyLifetime = 10.0f; // This is now in EnemyDefinition
 
     [Header("Difficulty Progression Over Time")]
     [Tooltip("How spawn delay changes. Time (X-axis) is game duration, Value (Y-axis) is multiplier (1=no change, 0.5=halved).")]
@@ -152,14 +151,14 @@ public class EnemySpawner : MonoBehaviour
         if (spawnDelayMultiplierCurve != null && spawnDelayMultiplierCurve.keys.Length > 0)
         {
             float curveDuration = spawnDelayMultiplierCurve.keys[spawnDelayMultiplierCurve.length - 1].time;
-            if (curveDuration <= 0f) curveDuration = 1f;
+            if (curveDuration <= 0f) curveDuration = 1f; // Prevent division by zero or negative duration
             delayMultiplier = spawnDelayMultiplierCurve.Evaluate(timeProgress * curveDuration);
         }
         currentMinSpawnDelay = baseMinSpawnDelay * delayMultiplier;
         currentMaxSpawnDelay = baseMaxSpawnDelay * delayMultiplier;
 
-        currentMinSpawnDelay = Mathf.Max(0.01f, currentMinSpawnDelay);
-        currentMaxSpawnDelay = Mathf.Max(currentMinSpawnDelay, currentMaxSpawnDelay);
+        currentMinSpawnDelay = Mathf.Max(0.01f, currentMinSpawnDelay); // Ensure minimum delay is not too small
+        currentMaxSpawnDelay = Mathf.Max(currentMinSpawnDelay, currentMaxSpawnDelay); // Ensure max is not less than min
     }
 
 
@@ -175,6 +174,7 @@ public class EnemySpawner : MonoBehaviour
 
         if (availableEnemies.Count == 0)
         {
+            // Fallback: try to find any enemy that has minTimeToAppear <= currentGameTime, or the first one if none match
             var fallbackEnemy = enemyTypes.FirstOrDefault(e => e.minTimeToAppear <= currentGameTime) ?? (enemyTypes.Length > 0 ? enemyTypes[0] : null);
             if (fallbackEnemy == null)
             {
@@ -189,7 +189,7 @@ public class EnemySpawner : MonoBehaviour
         if (totalWeight <= 0)
         {
             // Debug.LogWarning($"Total spawn weight is {totalWeight} for available enemies. Defaulting to first available.");
-            return availableEnemies.Count > 0 ? availableEnemies[0] : null;
+            return availableEnemies.Count > 0 ? availableEnemies[0] : null; // Return first available if weights are invalid
         }
 
         float randomPoint = Random.Range(0, totalWeight);
@@ -204,6 +204,7 @@ public class EnemySpawner : MonoBehaviour
                 randomPoint -= enemyDef.spawnWeight;
             }
         }
+        // Fallback in case of floating point inaccuracies or if all weights were zero (though handled above)
         return availableEnemies.LastOrDefault();
     }
 
@@ -227,6 +228,7 @@ public class EnemySpawner : MonoBehaviour
 
         float randomViewportY = Random.Range(spawnHeightMin, spawnHeightMax);
         float viewportX = spawnOnLeft ? 0f : 1f;
+        // Calculate distance from camera to spawn plane for ViewportToWorldPoint
         float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
@@ -241,31 +243,35 @@ public class EnemySpawner : MonoBehaviour
         if (rb == null)
         {
             Debug.LogError($"Spawned enemy instance '{enemyInstance.name}' is missing a Rigidbody!", enemyInstance);
-            Destroy(enemyInstance);
+            Destroy(enemyInstance); // Clean up instance if Rigidbody is missing
             return;
         }
-        rb.useGravity = false;
-        rb.isKinematic = false;
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        rb.useGravity = false; // Typically, space shooters or side-scrollers don't use gravity for enemies
+        rb.isKinematic = false; // Ensure physics can move it via velocity
+        rb.linearVelocity = Vector3.zero; // Reset any initial velocity from prefab
+        rb.angularVelocity = Vector3.zero; // Reset any initial angular velocity
 
+        // Calculate speed multiplier based on game time
         float speedMultiplier = 1f;
         if (speedMultiplierCurve != null && speedMultiplierCurve.keys.Length > 0)
         {
             float timeProgress = Mathf.Clamp01(currentGameTime / maxDifficultyTime);
             float curveDuration = speedMultiplierCurve.keys[speedMultiplierCurve.length - 1].time;
-            if (curveDuration <= 0f) curveDuration = 1f;
+            if (curveDuration <= 0f) curveDuration = 1f; // Prevent division by zero or negative duration
             speedMultiplier = speedMultiplierCurve.Evaluate(timeProgress * curveDuration);
         }
 
+        // Apply speed multiplier to the enemy's base speed range
         float currentEnemyMinSpeed = enemyToSpawn.minBaseSpeed * speedMultiplier;
         float currentEnemyMaxSpeed = enemyToSpawn.maxBaseSpeed * speedMultiplier;
 
+        // Ensure max speed is not less than min speed after multiplication
         if (currentEnemyMaxSpeed < currentEnemyMinSpeed)
         {
             currentEnemyMaxSpeed = currentEnemyMinSpeed;
         }
 
+        // Ensure speeds are not excessively small or negative
         currentEnemyMinSpeed = Mathf.Max(0.01f, currentEnemyMinSpeed);
         currentEnemyMaxSpeed = Mathf.Max(currentEnemyMinSpeed, currentEnemyMaxSpeed);
 
@@ -273,9 +279,10 @@ public class EnemySpawner : MonoBehaviour
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
         rb.linearVelocity = launchDirection * speed;
 
-        if (enemyLifetime > 0)
+        // Use the lifetime from the EnemyDefinition
+        if (enemyToSpawn.lifetime > 0)
         {
-            Destroy(enemyInstance, enemyLifetime);
+            Destroy(enemyInstance, enemyToSpawn.lifetime);
         }
     }
 

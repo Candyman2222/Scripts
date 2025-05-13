@@ -18,7 +18,16 @@ public class EnemyDefinition
     [Tooltip("Maximum base speed for this specific enemy type. This will be affected by the Spawner's Speed Multiplier Curve.")]
     public float maxBaseSpeed = 10f;
 
+    [Header("Lifetime")]
+    [Tooltip("How long this enemy type should exist before being automatically destroyed (seconds). Set to 0 for no auto-destroy.")]
+    public float lifetime = 10.0f; // Default lifetime for this enemy type
+
     // Optional: You could add specific speed/health modifiers here if you want the
     // spawner to override prefab defaults, but it's often cleaner to let prefabs manage their stats.
     // public float speedMultiplier = 1f;
+    // IGNORE_WHEN_COPYING_START
+    // content_copy
+    // download
+    // Use code with caution.
+    // IGNORE_WHEN_COPYING_END
 }
