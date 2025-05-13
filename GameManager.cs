@@ -1,7 +1,7 @@
 using UnityEngine;
-using TMPro; // Add this for TextMeshPro
-using UnityEngine.UI; // Required for Button
-using System.Text; // For StringBuilder, efficient string concatenation
+using TMPro;
+using UnityEngine.UI;
+using System.Text;
 
 public class GameManager : MonoBehaviour
 {
@@ -10,14 +10,15 @@ public class GameManager : MonoBehaviour
     public TowerGenerator towerGenerator;
     public ShootingController shootingController;
     public EnemySpawner enemySpawner;
+    public PowerUpSpawner powerUpSpawner; // << ADD THIS (Assign in Inspector)
 
     public TextMeshProUGUI scoreTextTMP;
     private int currentScore;
 
-    [Header("Timer Settings")] // Group timer related UI
-    public TextMeshProUGUI timerTextTMP; // << ADD THIS (Assign in Inspector)
+    [Header("Timer Settings")]
+    public TextMeshProUGUI timerTextTMP;
     private float gameTimeElapsed;
-    private StringBuilder timeStringBuilder = new StringBuilder(12); // Pre-allocate for "Time: MM:SS"
+    private StringBuilder timeStringBuilder = new StringBuilder(12);
 
     private Camera mainCamera;
 
@@ -41,30 +42,18 @@ public class GameManager : MonoBehaviour
 
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
         if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
-        if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned! Enemy spawning will not work correctly on restart."); enabled = false; return; }
-
-        if (scoreTextTMP == null)
-        {
-            Debug.LogWarning("Score Text (TextMeshPro) UI not assigned in GameManager. Score will not be displayed.");
-        }
-        if (timerTextTMP == null) // << ADD THIS NULL CHECK
-        {
-            Debug.LogWarning("Timer Text (TextMeshPro) UI not assigned in GameManager. Timer will not be displayed.");
-        }
+        if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned!"); enabled = false; return; }
+        if (powerUpSpawner == null) { Debug.LogWarning("PowerUpSpawner not assigned! Power-ups will not spawn."); } // << ADD THIS NULL CHECK
 
 
-        if (gameOverPanel == null)
-        {
-            Debug.LogError("Game Over Panel GameObject not assigned in GameManager!");
-            enabled = false;
-            return;
-        }
+        if (scoreTextTMP == null) Debug.LogWarning("Score Text (TextMeshPro) UI not assigned.");
+        if (timerTextTMP == null) Debug.LogWarning("Timer Text (TextMeshPro) UI not assigned.");
+
+
+        if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
         gameOverPanel.SetActive(false);
 
-        if (restartButton == null)
-        {
-            Debug.LogError("Restart Button (Button component) not assigned in GameManager!");
-        }
+        if (restartButton == null) Debug.LogError("Restart Button (Button component) not assigned!");
         else
         {
             restartButton.onClick.RemoveAllListeners();
@@ -76,15 +65,10 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (isGameOver)
-        {
-            return; // Don't update timer or check game over if already over
-        }
+        if (isGameOver) return;
 
-        // Update game timer
         gameTimeElapsed += Time.deltaTime;
         UpdateTimerUI();
-
         CheckGameOverCondition();
     }
 
@@ -92,14 +76,11 @@ public class GameManager : MonoBehaviour
     {
         Debug.Log("Starting new game...");
         isGameOver = false;
-        if (gameOverPanel != null)
-        {
-            gameOverPanel.SetActive(false);
-        }
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
-        // Clear existing projectiles and enemies before starting fresh
         ClearAllProjectiles();
         ClearAllEnemies();
+        ClearAllPowerUps(); // << ADD THIS CALL
 
         if (shootingController != null)
         {
@@ -116,12 +97,18 @@ public class GameManager : MonoBehaviour
         currentScore = 0;
         UpdateScoreUI();
 
-        gameTimeElapsed = 0f; // << RESET TIMER
-        UpdateTimerUI();      // << UPDATE TIMER DISPLAY TO 00:00
+        gameTimeElapsed = 0f;
+        UpdateTimerUI();
 
         if (enemySpawner != null)
         {
+            enemySpawner.enabled = true; // Ensure it's enabled
             enemySpawner.ResetSpawner();
+        }
+        if (powerUpSpawner != null) // << ADD THIS BLOCK
+        {
+            powerUpSpawner.enabled = true; // Ensure it's enabled
+            powerUpSpawner.ResetSpawner();
         }
 
         Debug.Log($"Game Started! Score: {currentScore}. Timer reset.");
@@ -130,86 +117,61 @@ public class GameManager : MonoBehaviour
     void ClearAllEnemies()
     {
         GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
-        foreach (GameObject enemy in enemies)
-        {
-            Destroy(enemy);
-        }
+        foreach (GameObject enemy in enemies) Destroy(enemy);
         Debug.Log($"Cleared {enemies.Length} enemies.");
     }
 
     void ClearAllProjectiles()
     {
         GameObject[] projectiles = GameObject.FindGameObjectsWithTag("Projectile");
-        foreach (GameObject projectile in projectiles)
-        {
-            Destroy(projectile);
-        }
+        foreach (GameObject projectile in projectiles) Destroy(projectile);
         Debug.Log($"Cleared {projectiles.Length} projectiles.");
+    }
+
+    void ClearAllPowerUps() // << NEW METHOD
+    {
+        GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp"); // Make sure your power-up prefab is tagged "PowerUp"
+        foreach (GameObject powerUp in powerUps)
+        {
+            Destroy(powerUp);
+        }
+        Debug.Log($"Cleared {powerUps.Length} power-ups.");
     }
 
 
     void CheckGameOverCondition()
     {
-        if (towerGenerator == null || towerGenerator.CurrentTowerBlocks == null || towerGenerator.CurrentTowerBlocks.Count == 0)
-        {
-            return;
-        }
-
+        if (towerGenerator == null || towerGenerator.CurrentTowerBlocks == null || towerGenerator.CurrentTowerBlocks.Count == 0) return;
         bool allBlocksBelowLine = true;
         int activeBlockCount = 0;
-
         foreach (GameObject block in towerGenerator.CurrentTowerBlocks)
         {
-            if (block == null)
-            {
-                continue;
-            }
+            if (block == null) continue;
             activeBlockCount++;
-
             if (block.transform.position.y >= gameOverLineY)
             {
                 allBlocksBelowLine = false;
                 break;
             }
         }
-
-        if (activeBlockCount > 0 && allBlocksBelowLine)
-        {
-            EndGame();
-        }
+        if (activeBlockCount > 0 && allBlocksBelowLine) EndGame();
     }
 
     void EndGame()
     {
         if (isGameOver) return;
-
         isGameOver = true;
-        // Timer will stop updating in Update() because of the isGameOver check
-        Debug.Log($"GAME OVER! All tower blocks have fallen below the line. Time survived: {FormatTime(gameTimeElapsed)}");
+        Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}");
 
-
-        if (gameOverPanel != null)
-        {
-            gameOverPanel.SetActive(true);
-            // You could also update a TextMeshProUGUI on the gameOverPanel with the final time here
-            // e.g., gameOverPanel.GetComponentInChildren<TextMeshProUGUI>(true).text = $"Time Survived: {FormatTime(gameTimeElapsed)}";
-            // (Make sure to tag or get the specific Text element correctly)
-        }
-
-        if (shootingController != null)
-        {
-            shootingController.enabled = false;
-        }
-
-        if (enemySpawner != null)
-        {
-            enemySpawner.enabled = false;
-        }
+        if (gameOverPanel != null) gameOverPanel.SetActive(true);
+        if (shootingController != null) shootingController.enabled = false;
+        if (enemySpawner != null) enemySpawner.enabled = false;
+        if (powerUpSpawner != null) powerUpSpawner.enabled = false; // << ADD THIS
     }
 
     public void RestartGame()
     {
-        Debug.Log("RestartGame button clicked. Initiating StartNewGame sequence.");
+        Debug.Log("RestartGame button clicked.");
         StartNewGame();
     }
 
@@ -228,37 +190,27 @@ public class GameManager : MonoBehaviour
 
     void UpdateScoreUI()
     {
-        if (scoreTextTMP != null)
-        {
-            scoreTextTMP.text = currentScore.ToString();
-        }
+        if (scoreTextTMP != null) scoreTextTMP.text = currentScore.ToString();
     }
 
-    // << NEW METHOD TO UPDATE TIMER UI >>
     void UpdateTimerUI()
     {
-        if (timerTextTMP != null)
-        {
-            timerTextTMP.text = FormatTime(gameTimeElapsed);
-        }
+        if (timerTextTMP != null) timerTextTMP.text = FormatTime(gameTimeElapsed);
     }
 
-    // << HELPER METHOD TO FORMAT TIME >>
     string FormatTime(float timeInSeconds)
     {
         int minutes = Mathf.FloorToInt(timeInSeconds / 60);
         int seconds = Mathf.FloorToInt(timeInSeconds % 60);
-        // Using StringBuilder for slightly better performance than string.Format in Update, though for this it's minor.
         timeStringBuilder.Clear();
         timeStringBuilder.Append(minutes.ToString("00"));
         timeStringBuilder.Append(":");
         timeStringBuilder.Append(seconds.ToString("00"));
         return timeStringBuilder.ToString();
-        // Or simply:
-        // return string.Format("Time: {0:00}:{1:00}", minutes, seconds);
     }
 
-
+    // This method in GameManager now calls the updated ToggleMachineGunMode in ShootingController
+    // which is a manual override. The power-up uses ActivateMachineGunForDuration directly.
     public void ToggleMachineGunMode()
     {
         if (shootingController != null && !isGameOver)
@@ -269,9 +221,6 @@ public class GameManager : MonoBehaviour
 
     void OnDestroy()
     {
-        if (restartButton != null)
-        {
-            restartButton.onClick.RemoveListener(RestartGame);
-        }
+        if (restartButton != null) restartButton.onClick.RemoveListener(RestartGame);
     }
 }
