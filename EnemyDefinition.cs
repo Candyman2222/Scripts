@@ -12,6 +12,12 @@ public class EnemyDefinition
     [Tooltip("Minimum game time (seconds) before this enemy type can start spawning.")]
     public float minTimeToAppear = 0f;
 
+    [Header("Movement")]
+    [Tooltip("Minimum base speed for this specific enemy type. This will be affected by the Spawner's Speed Multiplier Curve.")]
+    public float minBaseSpeed = 5f;
+    [Tooltip("Maximum base speed for this specific enemy type. This will be affected by the Spawner's Speed Multiplier Curve.")]
+    public float maxBaseSpeed = 10f;
+
     // Optional: You could add specific speed/health modifiers here if you want the
     // spawner to override prefab defaults, but it's often cleaner to let prefabs manage their stats.
     // public float speedMultiplier = 1f;
