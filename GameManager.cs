@@ -1,21 +1,24 @@
 using UnityEngine;
-// Remove or comment out: using UnityEngine.UI; // No longer needed if you only use TextMeshPro
 using TMPro; // Add this for TextMeshPro
+using UnityEngine.UI; // Required for Button
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
     public TowerGenerator towerGenerator;
-    public ShootingController shootingController; // Reference to our new ShootingController
+    public ShootingController shootingController;
 
-    public TextMeshProUGUI scoreTextTMP; // Assign your TextMeshPro UI element here
+    public TextMeshProUGUI scoreTextTMP;
     private int currentScore;
 
     private Camera mainCamera;
 
     [Header("Game Over Settings")]
-    public float gameOverLineY = -5f; // Y-coordinate below which blocks contribute to game over
+    public float gameOverLineY = -5f;
+    public GameObject gameOverPanel; // Assign your Game Over Panel GameObject here
+    public Button restartButton; // Assign your Restart Button (the component itself) here
+
     private bool isGameOver = false;
 
     void Awake()
@@ -36,26 +39,61 @@ public class GameManager : MonoBehaviour
             Debug.LogWarning("Score Text (TextMeshPro) UI not assigned in GameManager. Score will not be displayed.");
         }
 
-        StartNewGame(); // Initialize the game, build tower, reset score
+        if (gameOverPanel == null)
+        {
+            Debug.LogError("Game Over Panel GameObject not assigned in GameManager!");
+            enabled = false;
+            return;
+        }
+
+        // Ensure panel is initially hidden
+        gameOverPanel.SetActive(false);
+
+        // Check if the restartButton is assigned
+        if (restartButton == null)
+        {
+            Debug.LogError("Restart Button (Button component) not assigned in GameManager!");
+            // Optionally disable the script or parts of it if the button is crucial
+            // enabled = false; 
+            // return;
+        }
+        else
+        {
+            // Remove any existing listeners (good practice)
+            // and add our RestartGame method as a listener.
+            restartButton.onClick.RemoveAllListeners();
+            restartButton.onClick.AddListener(RestartGame);
+        }
+
+        StartNewGame();
     }
 
     void Update()
     {
         if (isGameOver)
         {
-            return; // Don't do any game logic if game is over
+            return;
         }
-
         CheckGameOverCondition();
     }
 
     void StartNewGame()
     {
+        isGameOver = false;
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(false); // Hide Game Over panel
+        }
+
+        if (shootingController != null)
+        {
+            shootingController.enabled = true;
+        }
+
         towerGenerator.ClearTower();
         towerGenerator.GenerateTower();
         currentScore = 0;
         UpdateScoreUI();
-        isGameOver = false; // Reset game over state
         Debug.Log($"Game Started! Unlimited Ammo. Score: {currentScore}. Tap/Click to shoot.");
     }
 
@@ -63,32 +101,27 @@ public class GameManager : MonoBehaviour
     {
         if (towerGenerator == null || towerGenerator.CurrentTowerBlocks == null || towerGenerator.CurrentTowerBlocks.Count == 0)
         {
-            // No tower generated yet, or all blocks are already gone (e.g., cleared for a new game)
-            // In this case, the "all blocks fell" condition isn't met.
             return;
         }
 
         bool allBlocksBelowLine = true;
-        int activeBlockCount = 0; // Count non-null blocks
+        int activeBlockCount = 0;
 
         foreach (GameObject block in towerGenerator.CurrentTowerBlocks)
         {
             if (block == null)
             {
-                // This block might have been destroyed by other means.
-                // We'll effectively ignore it for the "still above line" check.
                 continue;
             }
             activeBlockCount++;
 
             if (block.transform.position.y >= gameOverLineY)
             {
-                allBlocksBelowLine = false; // Found at least one block still above or on the line
-                break; // No need to check further
+                allBlocksBelowLine = false;
+                break;
             }
         }
 
-        // Only trigger game over if there were active blocks to check AND all of them are below the line.
         if (activeBlockCount > 0 && allBlocksBelowLine)
         {
             EndGame();
@@ -97,21 +130,31 @@ public class GameManager : MonoBehaviour
 
     void EndGame()
     {
-        if (isGameOver) return; // Ensure EndGame is called only once
+        if (isGameOver) return;
 
         isGameOver = true;
         Debug.Log("GAME OVER! All tower blocks have fallen below the line.");
 
-        // Future enhancements:
-        // - Disable shootingController: if (shootingController != null) shootingController.enabled = false;
-        // - Show a Game Over UI panel
-        // - Stop any other ongoing game processes
-        // - Offer a restart button
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(true);
+        }
+
+        if (shootingController != null)
+        {
+            shootingController.enabled = false;
+        }
+    }
+
+    public void RestartGame()
+    {
+        Debug.Log("Restarting game (called from script-assigned button)...");
+        StartNewGame();
     }
 
     public void AddScore(int amount)
     {
-        if (isGameOver) return; // Don't add score if game is over
+        if (isGameOver) return;
         currentScore += amount;
         UpdateScoreUI();
     }
@@ -132,9 +175,18 @@ public class GameManager : MonoBehaviour
 
     public void ToggleMachineGunMode()
     {
-        if (shootingController != null && !isGameOver) // Prevent toggling if game is over
+        if (shootingController != null && !isGameOver)
         {
             shootingController.ToggleMachineGunMode();
+        }
+    }
+
+    void OnDestroy()
+    {
+        // Good practice to remove listeners when the GameManager is destroyed
+        if (restartButton != null)
+        {
+            restartButton.onClick.RemoveListener(RestartGame);
         }
     }
 }
