@@ -40,10 +40,10 @@ public class EnemySpawner : MonoBehaviour
     public float maxDifficultyTime = 120f;
 
     [Header("Spawn Positioning")]
-    [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top)")]
+    [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")] // MODIFIED TOOLTIP
     [Range(0.05f, 0.95f)]
     public float spawnHeightMin = 0.1f;
-    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top)")]
+    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")] // MODIFIED TOOLTIP
     [Range(0.05f, 0.95f)]
     public float spawnHeightMax = 0.9f;
     [Tooltip("How far off-screen (in world units) the enemy should spawn horizontally.")]
@@ -51,9 +51,9 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("The Z-coordinate where enemies should spawn and travel.")]
     public float spawnZCoordinate = 0f;
 
-    [Header("Enemy Effects")] // << NEW SECTION
+    [Header("Enemy Effects")]
     [Tooltip("Duration of the fade-out effect before an enemy is destroyed (seconds). Set to 0 to disable fade and destroy immediately after lifetime.")]
-    public float enemyFadeOutDuration = 1.0f; // << NEW FIELD
+    public float enemyFadeOutDuration = 1.0f;
 
     // --- Internal State ---
     private float nextSpawnTime;
@@ -105,6 +105,16 @@ public class EnemySpawner : MonoBehaviour
             {
                 Debug.LogWarning($"Enemy Definition '{enemyDef.prefab.name}' has maxBaseSpeed ({enemyDef.maxBaseSpeed}) < minBaseSpeed ({enemyDef.minBaseSpeed}). Max speed will be treated as min speed.", this);
             }
+
+            // << NEW VALIDATION >>
+            if (enemyDef.overrideGlobalSpawnHeight)
+            {
+                if (enemyDef.enemySpecificSpawnHeightMax < enemyDef.enemySpecificSpawnHeightMin)
+                {
+                    Debug.LogWarning($"Enemy Definition '{enemyDef.prefab.name}' has specific spawn height max ({enemyDef.enemySpecificSpawnHeightMax}) < min ({enemyDef.enemySpecificSpawnHeightMin}). Max height will be treated as min height.", this);
+                }
+            }
+            // << END NEW VALIDATION >>
         }
 
 
@@ -221,7 +231,25 @@ public class EnemySpawner : MonoBehaviour
             default: spawnOnLeft = Random.value > 0.5f; break;
         }
 
-        float randomViewportY = Random.Range(spawnHeightMin, spawnHeightMax);
+        // << MODIFIED SPAWN HEIGHT LOGIC >>
+        float currentActiveSpawnHeightMin = spawnHeightMin;
+        float currentActiveSpawnHeightMax = spawnHeightMax;
+
+        if (enemyToSpawn.overrideGlobalSpawnHeight)
+        {
+            currentActiveSpawnHeightMin = enemyToSpawn.enemySpecificSpawnHeightMin;
+            currentActiveSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
+        }
+
+        // Ensure max is not less than min, regardless of source
+        if (currentActiveSpawnHeightMax < currentActiveSpawnHeightMin)
+        {
+            currentActiveSpawnHeightMax = currentActiveSpawnHeightMin;
+        }
+
+        float randomViewportY = Random.Range(currentActiveSpawnHeightMin, currentActiveSpawnHeightMax);
+        // << END MODIFIED SPAWN HEIGHT LOGIC >>
+
         float viewportX = spawnOnLeft ? 0f : 1f;
         float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
@@ -267,7 +295,6 @@ public class EnemySpawner : MonoBehaviour
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
         rb.linearVelocity = launchDirection * speed;
 
-        // --- MODIFIED LIFETIME HANDLING ---
         if (enemyToSpawn.lifetime > 0)
         {
             FadeOutAndDestroy fader = enemyInstance.GetComponent<FadeOutAndDestroy>();
@@ -275,11 +302,8 @@ public class EnemySpawner : MonoBehaviour
             {
                 fader = enemyInstance.AddComponent<FadeOutAndDestroy>();
             }
-            // The fader will handle the Destroy(gameObject) call after fading.
             fader.InitiateFadeOut(enemyToSpawn.lifetime, enemyFadeOutDuration);
         }
-        // If enemyToSpawn.lifetime <= 0, it means infinite lifetime (or handled differently),
-        // so no automatic destruction or fade is initiated here.
     }
 
     public void ResetSpawner()

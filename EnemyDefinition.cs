@@ -22,12 +22,15 @@ public class EnemyDefinition
     [Tooltip("How long this enemy type should exist before being automatically destroyed (seconds). Set to 0 for no auto-destroy.")]
     public float lifetime = 10.0f; // Default lifetime for this enemy type
 
-    // Optional: You could add specific speed/health modifiers here if you want the
-    // spawner to override prefab defaults, but it's often cleaner to let prefabs manage their stats.
-    // public float speedMultiplier = 1f;
-    // IGNORE_WHEN_COPYING_START
-    // content_copy
-    // download
-    // Use code with caution.
-    // IGNORE_WHEN_COPYING_END
+    [Header("Spawn Positioning Override")] // << NEW SECTION
+    [Tooltip("If true, use the specific spawn height settings below instead of the Spawner's global settings for this enemy type.")]
+    public bool overrideGlobalSpawnHeight = false; // << NEW FIELD
+
+    [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top) for this specific enemy. Only used if 'Override Global Spawn Height' is true.")]
+    [Range(0.05f, 0.95f)]
+    public float enemySpecificSpawnHeightMin = 0.1f; // << NEW FIELD
+
+    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top) for this specific enemy. Only used if 'Override Global Spawn Height' is true.")]
+    [Range(0.05f, 0.95f)]
+    public float enemySpecificSpawnHeightMax = 0.9f; // << NEW FIELD
 }
