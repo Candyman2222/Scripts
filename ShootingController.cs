@@ -3,21 +3,21 @@ using System.Collections; // Required for IEnumerator
 
 public class ShootingController : MonoBehaviour
 {
+    [Header("Core Setup")] // Grouped core references
     public GameObject projectilePrefab;
     public Transform shootSpawnPoint;
-    public float shootForce = 30f;
 
-    // Machine gun mode parameters
-    // public bool machineGunMode = false; // OLD - Will be replaced by _isMachineGunActiveInternal
-    // public float fireRate = 0.1f; // OLD - Will be renamed to machineGunFireRate
-    // private float nextFireTime = 0f; // This will still be used
+    [Header("Aiming Settings")] // New header for aiming-related parameters
+    public float shootForce = 30f;
+    [Tooltip("Adjusts the vertical aiming angle in degrees. Positive values aim higher, negative values aim lower. E.g., 5.0 for 5 degrees higher.")]
+    public float aimAngleAdjustment = 5.0f; // Defaulting to 5 degrees higher. Set to 0 for no adjustment.
 
     [Header("Machine Gun Settings")]
     [Tooltip("Time between shots in machine gun mode (seconds).")]
     public float machineGunFireRate = 0.1f;
     private bool _isMachineGunActiveInternal = false; // Internal state for machine gun
     private Coroutine _timedMachineGunCoroutine = null;
-    private float _nextFireTime = 0f; // Renamed to avoid conflict with old 'nextFireTime' if any remained
+    private float _nextFireTime = 0f;
 
     [Header("Projectile Lifetime & Fade")]
     [Tooltip("How long projectiles exist before disappearing (seconds). Set to 0 for infinite lifetime (manual destruction needed).")]
@@ -63,8 +63,8 @@ public class ShootingController : MonoBehaviour
         {
             if (Input.GetMouseButton(0) && Time.time >= _nextFireTime)
             {
+                _nextFireTime = Time.time + machineGunFireRate; // Set next fire time before shooting to prevent rapid fire if Shoot() takes time
                 Shoot();
-                _nextFireTime = Time.time + machineGunFireRate;
             }
         }
         else
@@ -85,21 +85,49 @@ public class ShootingController : MonoBehaviour
         RaycastHit hitInfo;
         Vector3 targetPoint;
 
-        // Prioritize hitting something in the scene for more accurate aiming
-        if (Physics.Raycast(ray, out hitInfo, 200f)) // Raycast further
+        if (Physics.Raycast(ray, out hitInfo, 200f))
         {
             targetPoint = hitInfo.point;
         }
         else
         {
-            // If nothing is hit, project the ray to a default distance on the spawn Z-plane
-            // This ensures projectiles go roughly towards where the mouse is pointing in 3D space
-            float distanceToSpawnPlane = Mathf.Abs(shootSpawnPoint.position.z - GameManager.Instance.enemySpawner.spawnZCoordinate); // Use enemy spawner's Z or a fixed one
-            targetPoint = ray.GetPoint(distanceToSpawnPlane > 0 ? distanceToSpawnPlane : 100f); // Fallback distance
+            float distanceToSpawnPlane = 100f; // Default distance if no specific plane known
+            // Check if GameManager and enemySpawner exist to refine distance
+            if (GameManager.Instance != null && GameManager.Instance.enemySpawner != null)
+            {
+                distanceToSpawnPlane = Mathf.Abs(shootSpawnPoint.position.z - GameManager.Instance.enemySpawner.spawnZCoordinate);
+                if (distanceToSpawnPlane <= 0) distanceToSpawnPlane = 100f; // Fallback if on the same plane or behind
+            }
+            targetPoint = ray.GetPoint(distanceToSpawnPlane);
         }
 
         Vector3 directionToTarget = (targetPoint - shootSpawnPoint.position).normalized;
-        if (directionToTarget == Vector3.zero) directionToTarget = shootSpawnPoint.forward; // Fallback
+
+        // Fallback if targetPoint is exactly at shootSpawnPoint.position (e.g. aiming at self with center spawn)
+        if (directionToTarget == Vector3.zero)
+        {
+            directionToTarget = shootSpawnPoint.forward; // Default to spawn point's forward direction
+        }
+
+        // --- AIM ADJUSTMENT START ---
+        // Adjust aim angle if specified (e.g. to aim slightly higher)
+        if (Mathf.Abs(aimAngleAdjustment) > 0.001f) // Use a small epsilon for floating point comparison
+        {
+            // The axis of rotation for pitching up/down is typically the camera's local right vector.
+            // This makes the projectile aim higher/lower relative to the camera's view.
+            Vector3 rotationAxis = mainCamera.transform.right;
+
+            // Create the rotation quaternion.
+            // A positive aimAngleAdjustment means aiming higher (pitching up).
+            // Quaternion.AngleAxis applies counter-clockwise rotation when looking along the axis.
+            // For transform.right (X+), positive angle rotates Z+ (forward) towards Y+ (up).
+            Quaternion angleOffsetRotation = Quaternion.AngleAxis(aimAngleAdjustment, rotationAxis);
+
+            // Apply the rotation to the direction vector.
+            // directionToTarget is already normalized and will remain normalized after quaternion multiplication.
+            directionToTarget = angleOffsetRotation * directionToTarget;
+        }
+        // --- AIM ADJUSTMENT END ---
 
         Quaternion initialRotation = Quaternion.LookRotation(directionToTarget);
 
@@ -128,7 +156,6 @@ public class ShootingController : MonoBehaviour
         }
     }
 
-    // Call this method to activate machine gun mode for a specific duration
     public void ActivateMachineGunForDuration(float duration)
     {
         if (_timedMachineGunCoroutine != null)
@@ -136,7 +163,7 @@ public class ShootingController : MonoBehaviour
             StopCoroutine(_timedMachineGunCoroutine);
         }
         _isMachineGunActiveInternal = true;
-        _nextFireTime = Time.time; // Allow immediate first shot
+        _nextFireTime = Time.time;
         _timedMachineGunCoroutine = StartCoroutine(MachineGunTimerCoroutine(duration));
         Debug.Log($"ShootingController: Machine Gun ACTIVE for {duration} seconds.");
     }
@@ -149,22 +176,18 @@ public class ShootingController : MonoBehaviour
         Debug.Log("ShootingController: Machine Gun DEACTIVATED (timer expired).");
     }
 
-    // This is the original manual toggle. It will override any timed activation.
     public void ToggleMachineGunMode()
     {
         if (_timedMachineGunCoroutine != null)
         {
             StopCoroutine(_timedMachineGunCoroutine);
             _timedMachineGunCoroutine = null;
-            // If it was active due to timer, toggling now means turning it off.
-            // If we want toggle to always switch from current state, then:
-            // _isMachineGunActiveInternal = false; // Ensure it's off before toggle
         }
         _isMachineGunActiveInternal = !_isMachineGunActiveInternal;
 
         if (_isMachineGunActiveInternal)
         {
-            _nextFireTime = Time.time; // Allow immediate first shot if toggled on
+            _nextFireTime = Time.time;
             Debug.Log("ShootingController: Machine Gun Mode TOGGLED ON (manual).");
         }
         else
@@ -181,7 +204,7 @@ public class ShootingController : MonoBehaviour
             _timedMachineGunCoroutine = null;
         }
         _isMachineGunActiveInternal = false;
-        _nextFireTime = Time.time; // Reset fire time
+        _nextFireTime = Time.time;
         Debug.Log("ShootingController: Reset.");
     }
 }
