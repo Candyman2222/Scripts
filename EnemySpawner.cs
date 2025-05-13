@@ -219,6 +219,7 @@ public class EnemySpawner : MonoBehaviour
         EnemyDefinition enemyToSpawn = SelectEnemyToSpawn();
         if (enemyToSpawn == null || enemyToSpawn.prefab == null)
         {
+            // Debug.LogWarning("Could not select an enemy to spawn or prefab is null.");
             return;
         }
 
@@ -231,7 +232,6 @@ public class EnemySpawner : MonoBehaviour
             default: spawnOnLeft = Random.value > 0.5f; break;
         }
 
-        // << MODIFIED SPAWN HEIGHT LOGIC >>
         float currentActiveSpawnHeightMin = spawnHeightMin;
         float currentActiveSpawnHeightMax = spawnHeightMax;
 
@@ -241,17 +241,14 @@ public class EnemySpawner : MonoBehaviour
             currentActiveSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
         }
 
-        // Ensure max is not less than min, regardless of source
         if (currentActiveSpawnHeightMax < currentActiveSpawnHeightMin)
         {
             currentActiveSpawnHeightMax = currentActiveSpawnHeightMin;
         }
 
         float randomViewportY = Random.Range(currentActiveSpawnHeightMin, currentActiveSpawnHeightMax);
-        // << END MODIFIED SPAWN HEIGHT LOGIC >>
-
         float viewportX = spawnOnLeft ? 0f : 1f;
-        float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
+        float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z); // Use distance for correct perspective
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
         float spawnX = spawnOnLeft ? (edgeWorldPos.x - horizontalSpawnBuffer) : (edgeWorldPos.x + horizontalSpawnBuffer);
@@ -267,34 +264,56 @@ public class EnemySpawner : MonoBehaviour
             return;
         }
         rb.useGravity = false;
-        rb.isKinematic = false;
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        rb.isKinematic = false; // Ensure it can be moved by velocity
+        rb.linearVelocity = Vector3.zero; // Reset any physics from instantiation
+        rb.angularVelocity = Vector3.zero; // Reset any physics from instantiation
 
+        // Calculate current speed based on curves and enemy definition
         float speedMultiplier = 1f;
         if (speedMultiplierCurve != null && speedMultiplierCurve.keys.Length > 0)
         {
             float timeProgress = Mathf.Clamp01(currentGameTime / maxDifficultyTime);
             float curveDuration = speedMultiplierCurve.keys[speedMultiplierCurve.length - 1].time;
-            if (curveDuration <= 0f) curveDuration = 1f;
+            if (curveDuration <= 0f) curveDuration = 1f; // Avoid division by zero if curve is not set up properly
             speedMultiplier = speedMultiplierCurve.Evaluate(timeProgress * curveDuration);
         }
 
         float currentEnemyMinSpeed = enemyToSpawn.minBaseSpeed * speedMultiplier;
         float currentEnemyMaxSpeed = enemyToSpawn.maxBaseSpeed * speedMultiplier;
 
+        // Ensure max is not less than min after multiplication
         if (currentEnemyMaxSpeed < currentEnemyMinSpeed)
         {
             currentEnemyMaxSpeed = currentEnemyMinSpeed;
         }
-
+        // Ensure speeds are positive
         currentEnemyMinSpeed = Mathf.Max(0.01f, currentEnemyMinSpeed);
         currentEnemyMaxSpeed = Mathf.Max(currentEnemyMinSpeed, currentEnemyMaxSpeed);
+
 
         float speed = Random.Range(currentEnemyMinSpeed, currentEnemyMaxSpeed);
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
         rb.linearVelocity = launchDirection * speed;
 
+        // ---------------------------------------------------------------------------
+        // << NEW CODE FOR SPINNING BEHAVIOR INITIALIZATION >>
+        // ---------------------------------------------------------------------------
+        if (enemyToSpawn.isSpinner)
+        {
+            SpinningEnemy spinnerComponent = enemyInstance.GetComponent<SpinningEnemy>();
+            if (spinnerComponent != null)
+            {
+                spinnerComponent.InitializeRotation(spawnOnLeft);
+            }
+            else
+            {
+                Debug.LogWarning($"Enemy '{enemyInstance.name}' is marked as 'isSpinner' in its EnemyDefinition, " +
+                                 $"but the SpinningEnemy component was not found on the prefab. It will not spin.", enemyInstance);
+            }
+        }
+        // ---------------------------------------------------------------------------
+
+        // Handle lifetime and fade out
         if (enemyToSpawn.lifetime > 0)
         {
             FadeOutAndDestroy fader = enemyInstance.GetComponent<FadeOutAndDestroy>();
