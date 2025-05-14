@@ -46,8 +46,16 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default. If tower exists, its top will be used as max.")] // MODIFIED TOOLTIP
     [Range(0.05f, 0.95f)]
     public float spawnHeightMax = 0.9f;
-    [Tooltip("How far off-screen (in world units) the enemy should spawn horizontally.")]
+
+    [Tooltip("Base off-screen distance (in world units) the enemy should spawn horizontally. Additional padding can be applied per side.")] // MODIFIED TOOLTIP
     public float horizontalSpawnBuffer = 2.0f;
+
+    // NEW VARIABLES FOR ADDITIONAL PADDING
+    [Tooltip("Additional off-screen distance (world units) when spawning on the LEFT. Added to the base Horizontal Spawn Buffer.")]
+    public float additionalLeftSpawnPadding = 0.0f;
+    [Tooltip("Additional off-screen distance (world units) when spawning on the RIGHT. Added to the base Horizontal Spawn Buffer.")]
+    public float additionalRightSpawnPadding = 0.0f;
+
     [Tooltip("The Z-coordinate where enemies should spawn and travel.")]
     public float spawnZCoordinate = 0f;
 
@@ -212,10 +220,6 @@ public class EnemySpawner : MonoBehaviour
         return availableEnemies.LastOrDefault();
     }
 
-    /// <summary>
-    /// Gets the viewport Y-coordinate of the highest tower block.
-    /// Returns float.NegativeInfinity if tower/blocks not found or camera not set.
-    /// </summary>
     private float GetHighestTowerBlockViewportY()
     {
         if (mainCamera == null || GameManager.Instance == null || GameManager.Instance.towerGenerator == null)
@@ -233,7 +237,7 @@ public class EnemySpawner : MonoBehaviour
         bool foundBlock = false;
         foreach (GameObject block in towerBlocks)
         {
-            if (block != null) // Check for destroyed blocks that might still be in the list
+            if (block != null)
             {
                 maxY = Mathf.Max(maxY, block.transform.position.y);
                 foundBlock = true;
@@ -242,13 +246,9 @@ public class EnemySpawner : MonoBehaviour
 
         if (!foundBlock)
         {
-            return float.NegativeInfinity; // All blocks in list were null or list was effectively empty
+            return float.NegativeInfinity;
         }
 
-        // Convert the highest world Y to viewport Y.
-        // The X and Z of worldPointAtMaxY don't affect the resulting viewport Y,
-        // but Z distance from camera is implicitly used by WorldToViewportPoint.
-        // Using spawnZCoordinate for the Z of this temporary point is consistent.
         Vector3 worldPointAtMaxY = new Vector3(0, maxY, spawnZCoordinate);
         Vector3 viewportPoint = mainCamera.WorldToViewportPoint(worldPointAtMaxY);
 
@@ -272,15 +272,13 @@ public class EnemySpawner : MonoBehaviour
             default: spawnOnLeft = Random.value > 0.5f; break;
         }
 
-        // --- Determine Spawn Height Min and Max ---
         float actualSpawnHeightMin;
-        float baseSpawnHeightMax; // Initial max before considering tower height
+        float baseSpawnHeightMax;
 
         if (enemyToSpawn.overrideGlobalSpawnHeight)
         {
             actualSpawnHeightMin = enemyToSpawn.enemySpecificSpawnHeightMin;
             baseSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
-            // Ensure enemy-specific max is not less than its min
             if (baseSpawnHeightMax < actualSpawnHeightMin)
             {
                 baseSpawnHeightMax = actualSpawnHeightMin;
@@ -288,37 +286,45 @@ public class EnemySpawner : MonoBehaviour
         }
         else
         {
-            actualSpawnHeightMin = spawnHeightMin; // Global min
-            baseSpawnHeightMax = spawnHeightMax;   // Global max
+            actualSpawnHeightMin = spawnHeightMin;
+            baseSpawnHeightMax = spawnHeightMax;
         }
 
-        // Attempt to use tower's highest block for the max spawn height
-        float finalSpawnHeightMax = baseSpawnHeightMax; // Default to inspector/enemy setting
+        float finalSpawnHeightMax = baseSpawnHeightMax;
         float highestTowerViewportY = GetHighestTowerBlockViewportY();
 
-        if (highestTowerViewportY > float.NegativeInfinity) // Check if a valid tower Y was found
+        if (highestTowerViewportY > float.NegativeInfinity)
         {
-            // Tower's top Y becomes the new max spawn height, clamped to reasonable screen limits
             finalSpawnHeightMax = Mathf.Clamp(highestTowerViewportY, 0.05f, 0.95f);
         }
-        // else, finalSpawnHeightMax remains baseSpawnHeightMax (from inspector/enemy settings)
 
-        // Ensure the final max spawn height is not less than the minimum spawn height.
-        // If tower top is very low, enemies will spawn at actualSpawnHeightMin.
         if (finalSpawnHeightMax < actualSpawnHeightMin)
         {
             finalSpawnHeightMax = actualSpawnHeightMin;
         }
-        // --- End Spawn Height Min and Max Determination ---
 
         float randomViewportY = Random.Range(actualSpawnHeightMin, finalSpawnHeightMax);
         float viewportX = spawnOnLeft ? 0f : 1f;
-        // Use distance from camera to spawnZCoordinate for correct perspective projection
         float distanceToSpawnPlane = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distanceToSpawnPlane);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
 
-        float spawnX = spawnOnLeft ? (edgeWorldPos.x - horizontalSpawnBuffer) : (edgeWorldPos.x + horizontalSpawnBuffer);
+        // --- MODIFICATION FOR ADDITIONAL PADDING ---
+        float spawnX;
+        float effectiveHorizontalBuffer;
+
+        if (spawnOnLeft)
+        {
+            effectiveHorizontalBuffer = horizontalSpawnBuffer + additionalLeftSpawnPadding;
+            spawnX = edgeWorldPos.x - effectiveHorizontalBuffer;
+        }
+        else // Spawning on the right
+        {
+            effectiveHorizontalBuffer = horizontalSpawnBuffer + additionalRightSpawnPadding;
+            spawnX = edgeWorldPos.x + effectiveHorizontalBuffer;
+        }
+        // --- END MODIFICATION ---
+
         Vector3 spawnPosition = new Vector3(spawnX, edgeWorldPos.y, spawnZCoordinate);
 
         GameObject enemyInstance = Instantiate(enemyToSpawn.prefab, spawnPosition, Quaternion.identity);
