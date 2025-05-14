@@ -8,10 +8,18 @@ public class EnemyHitTarget : MonoBehaviour
     private FracturableEnemy fracturableEnemyComponent;
     private bool isThisEnemyFracturable;
 
+    // --- NEW: Reference to SpinningEnemy component ---
+    private SpinningEnemy spinningEnemyComponent;
+    // --- END NEW ---
+
     void Awake()
     {
         fracturableEnemyComponent = GetComponent<FracturableEnemy>();
         isThisEnemyFracturable = (fracturableEnemyComponent != null);
+
+        // --- NEW: Get SpinningEnemy component ---
+        spinningEnemyComponent = GetComponent<SpinningEnemy>();
+        // --- END NEW ---
     }
 
     void OnCollisionEnter(Collision collision)
@@ -28,6 +36,15 @@ public class EnemyHitTarget : MonoBehaviour
     {
         if (hittingObject.CompareTag("Projectile"))
         {
+            // --- NEW: Stop spinning on first projectile hit ---
+            if (spinningEnemyComponent != null)
+            {
+                spinningEnemyComponent.StopSpinning();
+                // The SpinningEnemy.StopSpinning() method is idempotent,
+                // so calling it multiple times will have no further effect after the first.
+            }
+            // --- END NEW ---
+
             // --- Sound Play Logic for Projectile Hit ---
             // Play sound on EVERY projectile hit on an enemy.
             // This happens regardless of whether it's the first hit, scores, or fractures.
@@ -101,5 +118,16 @@ public class EnemyHitTarget : MonoBehaviour
         hasBeenHitAndScored = false;
         // If fracturableEnemyComponent needs resetting, do it here
         // e.g., if (fracturableEnemyComponent != null) fracturableEnemyComponent.ResetFractureState();
+
+        // --- NEW: If enemies are pooled and reused, spinning might need to be re-initialized. ---
+        // However, the EnemySpawner's InitializeRotation call on the SpinningEnemy component
+        // should already handle making it spin again when it's "re-spawned".
+        // If you had a manual reset for spinning separate from spawning, you'd add it here:
+        // if (spinningEnemyComponent != null)
+        // {
+        //     // spinningEnemyComponent.InitializeRotation(defaultSpawnDirection); // or a ResumeSpinning() if it exists
+        // }
+        // For now, relying on EnemySpawner's re-initialization is likely sufficient.
+        // --- END NEW ---
     }
 }
