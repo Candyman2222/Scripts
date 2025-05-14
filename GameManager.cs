@@ -37,6 +37,7 @@ public class GameManager : MonoBehaviour
     public float gameOverLineY = -5f;
     public GameObject gameOverPanel;
     public Button restartButton;
+    public TextMeshProUGUI highScoreTextTMP;
 
     [Header("Enemy Hit Sounds (by Projectile)")]
     [Tooltip("Assign different sound clips for enemy hits BY PROJECTILES. One will be chosen randomly.")]
@@ -60,11 +61,18 @@ public class GameManager : MonoBehaviour
     private Coroutine _powerUpMessageCoroutine;
     private Color _initialPowerUpMessageColor;
 
+    // --- High Score ---
+    private float highScoreTime; // Stores the best time achieved
+    private int highScoreValue;  // Stores the score achieved with the best time
+    private const string HighScoreTimeKey = "HighScoreTime";
+    private const string HighScoreValueKey = "HighScoreValue"; // PlayerPrefs key for the score value
+    // --- End High Score ---
+
     // --- SFX Pooling ---
     private List<AudioSource> sfxAudioSourcesPool = new List<AudioSource>();
     [Header("SFX Pooling Settings")]
     [Tooltip("Number of AudioSources in the pool for playing SFX.")]
-    public int sfxPoolSize = 8; // You can adjust this in the Inspector
+    public int sfxPoolSize = 8;
     private int nextAvailableSfxSourceIndex = 0;
     // --- End SFX Pooling ---
 
@@ -73,14 +81,12 @@ public class GameManager : MonoBehaviour
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
 
-        InitializeSfxPool(); // Initialize the pool
+        InitializeSfxPool();
 
-        // Validate enemyHitSounds (by projectile)
         if (enemyHitSounds == null || enemyHitSounds.Length == 0)
         {
             Debug.LogWarning("Enemy Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on enemy projectile hits.");
         }
-        // ... (rest of the validation for sound arrays)
         if (genericImpactSounds == null || genericImpactSounds.Length == 0)
         {
             Debug.LogWarning("Generic Impact Sounds array is not assigned or is empty in GameManager. No generic impact sounds will play.");
@@ -89,6 +95,10 @@ public class GameManager : MonoBehaviour
         {
             Debug.LogWarning("Tower Block Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on tower block projectile hits.");
         }
+
+        // Load High Score Time and Value
+        highScoreTime = PlayerPrefs.GetFloat(HighScoreTimeKey, 0f);
+        highScoreValue = PlayerPrefs.GetInt(HighScoreValueKey, 0); // Load the associated score
     }
 
     void InitializeSfxPool()
@@ -101,17 +111,15 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < sfxPoolSize; i++)
         {
             GameObject sfxPlayer = new GameObject("SfxPlayer_" + i);
-            sfxPlayer.transform.SetParent(this.transform); // Child of GameManager
+            sfxPlayer.transform.SetParent(this.transform);
             AudioSource source = sfxPlayer.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = false;
-            source.spatialBlend = 1.0f; // Ensure 3D sound
-            // You might want to set other defaults like rolloff mode, min/max distance if needed
+            source.spatialBlend = 1.0f;
             sfxAudioSourcesPool.Add(source);
         }
         Debug.Log($"SFX Pool initialized with {sfxAudioSourcesPool.Count} AudioSources.");
     }
-
 
     void Start()
     {
@@ -138,6 +146,10 @@ public class GameManager : MonoBehaviour
         }
 
         if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
+        if (highScoreTextTMP == null)
+        {
+            Debug.LogWarning("High Score Text (TextMeshPro) UI on GameOverPanel not assigned! High score will not be displayed.");
+        }
         gameOverPanel.SetActive(false);
 
         if (restartButton == null) Debug.LogError("Restart Button (Button component) not assigned!");
@@ -191,7 +203,7 @@ public class GameManager : MonoBehaviour
             towerGenerator.GenerateTower();
         }
 
-        currentScore = 0;
+        currentScore = 0; // Reset current score for the new game
         UpdateScoreUI();
         gameTimeElapsed = 0f;
         UpdateTimerUI();
@@ -206,28 +218,28 @@ public class GameManager : MonoBehaviour
             powerUpSpawner.enabled = true;
             powerUpSpawner.ResetSpawner();
         }
-        Debug.Log($"Game Started! Score: {currentScore}. Timer reset.");
+        Debug.Log($"Game Started! Score: {currentScore}. Timer reset. Current High Score: Time {FormatTime(highScoreTime)}, Score {highScoreValue}");
     }
 
     void ClearAllEnemies()
     {
         GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
         foreach (GameObject enemy in enemies) Destroy(enemy);
-        Debug.Log($"Cleared {enemies.Length} enemies.");
+        // Debug.Log($"Cleared {enemies.Length} enemies."); // Less verbose logging
     }
 
     void ClearAllProjectiles()
     {
         GameObject[] projectiles = GameObject.FindGameObjectsWithTag("Projectile");
         foreach (GameObject projectile in projectiles) Destroy(projectile);
-        Debug.Log($"Cleared {projectiles.Length} projectiles.");
+        // Debug.Log($"Cleared {projectiles.Length} projectiles.");
     }
 
     void ClearAllPowerUps()
     {
         GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp");
         foreach (GameObject powerUp in powerUps) Destroy(powerUp);
-        Debug.Log($"Cleared {powerUps.Length} power-ups.");
+        // Debug.Log($"Cleared {powerUps.Length} power-ups.");
     }
 
     void CheckGameOverCondition()
@@ -252,9 +264,38 @@ public class GameManager : MonoBehaviour
     {
         if (isGameOver) return;
         isGameOver = true;
-        Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}");
+        Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}, Score: {currentScore}");
 
-        if (gameOverPanel != null) gameOverPanel.SetActive(true);
+        // --- High Score Logic ---
+        bool newHighScoreSet = false;
+        // Time is the primary factor for a new high score
+        if (gameTimeElapsed > highScoreTime)
+        {
+            highScoreTime = gameTimeElapsed;
+            highScoreValue = currentScore; // Save the score achieved with this new best time
+            PlayerPrefs.SetFloat(HighScoreTimeKey, highScoreTime);
+            PlayerPrefs.SetInt(HighScoreValueKey, highScoreValue);
+            PlayerPrefs.Save();
+            newHighScoreSet = true;
+            Debug.Log($"New High Score Set: Time {FormatTime(highScoreTime)}, Score {highScoreValue}");
+        }
+        // --- End High Score Logic ---
+
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(true);
+            if (highScoreTextTMP != null)
+            {
+                // Format as "High: 00:00 [ScoreValue]"
+                highScoreTextTMP.text = $"High: {FormatTime(highScoreTime)} {highScoreValue}";
+                if (newHighScoreSet)
+                {
+                    // Optional: Add visual feedback for new high score (e.g., change color)
+                    Debug.Log("Displayed new high score on panel.");
+                }
+            }
+        }
+
         if (shootingController != null) shootingController.enabled = false;
         if (enemySpawner != null) enemySpawner.enabled = false;
         if (powerUpSpawner != null) powerUpSpawner.enabled = false;
@@ -284,8 +325,10 @@ public class GameManager : MonoBehaviour
         UpdateScoreUI();
     }
 
-    public void ResetScoreOnNewTower()
+    public void ResetScoreOnNewTower() // This seems to be for a different game mechanic?
     {
+        // If this is meant to reset score during gameplay (e.g. new tower stage), it's fine.
+        // If it was meant for game start, StartNewGame() handles currentScore reset.
         currentScore = 0;
         UpdateScoreUI();
     }
@@ -359,7 +402,6 @@ public class GameManager : MonoBehaviour
         _powerUpMessageCoroutine = null;
     }
 
-    // --- Pooled SFX Player ---
     private void PlayPooledSfx(AudioClip clip, Vector3 position, float volume, float pitch = 1.0f)
     {
         if (sfxAudioSourcesPool.Count == 0 || clip == null)
@@ -372,9 +414,6 @@ public class GameManager : MonoBehaviour
         AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
         nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxPoolSize;
 
-        // If the source is still playing, we just override it for short SFX.
-        // For more complex needs (e.g., not interrupting important sounds),
-        // you'd need more sophisticated pool management.
         if (sourceToUse.isPlaying)
         {
             sourceToUse.Stop();
@@ -383,26 +422,17 @@ public class GameManager : MonoBehaviour
         sourceToUse.gameObject.transform.position = position;
         sourceToUse.clip = clip;
         sourceToUse.volume = volume;
-        sourceToUse.pitch = pitch; // Added pitch control
-        // spatialBlend is set during initialization
+        sourceToUse.pitch = pitch;
         sourceToUse.Play();
     }
-
-    // --- Public Sound Playing Methods (Using the Pool) ---
 
     public void PlayEnemyHitSound(Vector3 position)
     {
         if (enemyHitSounds != null && enemyHitSounds.Length > 0)
         {
             AudioClip clipToPlay = enemyHitSounds[Random.Range(0, enemyHitSounds.Length)];
-            if (clipToPlay != null)
-            {
-                PlayPooledSfx(clipToPlay, position, enemyHitSoundVolume);
-            }
-            else
-            {
-                Debug.LogWarning("Randomly selected enemy hit sound (projectile) is null. No sound played.");
-            }
+            if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, enemyHitSoundVolume);
+            // else Debug.LogWarning("Randomly selected enemy hit sound (projectile) is null."); // Less verbose
         }
     }
 
@@ -411,14 +441,8 @@ public class GameManager : MonoBehaviour
         if (genericImpactSounds != null && genericImpactSounds.Length > 0)
         {
             AudioClip clipToPlay = genericImpactSounds[Random.Range(0, genericImpactSounds.Length)];
-            if (clipToPlay != null)
-            {
-                PlayPooledSfx(clipToPlay, position, genericImpactSoundVolume);
-            }
-            else
-            {
-                Debug.LogWarning("Randomly selected generic impact sound is null. No sound played.");
-            }
+            if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, genericImpactSoundVolume);
+            // else Debug.LogWarning("Randomly selected generic impact sound is null.");
         }
     }
 
@@ -427,14 +451,8 @@ public class GameManager : MonoBehaviour
         if (towerBlockHitSounds != null && towerBlockHitSounds.Length > 0)
         {
             AudioClip clipToPlay = towerBlockHitSounds[Random.Range(0, towerBlockHitSounds.Length)];
-            if (clipToPlay != null)
-            {
-                PlayPooledSfx(clipToPlay, position, towerBlockHitSoundVolume);
-            }
-            else
-            {
-                Debug.LogWarning("Randomly selected tower block hit sound (projectile) is null. No sound played.");
-            }
+            if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, towerBlockHitSoundVolume);
+            // else Debug.LogWarning("Randomly selected tower block hit sound (projectile) is null.");
         }
     }
 
