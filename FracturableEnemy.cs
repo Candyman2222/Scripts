@@ -26,8 +26,12 @@ public class FracturableEnemy : MonoBehaviour
 
     [Header("Audio")]
     public AudioClip beepSoundClip;
-    [Range(0f, 1f)] // Add a slider in the Inspector for volume
-    public float beepVolume = 0.75f; // Default volume, adjustable in Inspector
+    [Range(0f, 1f)]
+    public float beepVolume = 0.75f;
+    public AudioClip[] fractureSoundClips; // Array to hold multiple fracture sounds
+    // If you want a separate volume for fracture sounds:
+    // [Range(0f, 1f)]
+    public float fractureSoundVolume = 0.5f;
     private AudioSource _audioSource;
 
     [Header("Fractured Piece Physics & Lifetime")]
@@ -53,7 +57,6 @@ public class FracturableEnemy : MonoBehaviour
         mainRigidbody = GetComponent<Rigidbody>();
         mainCollider = GetComponent<Collider>();
 
-        // --- AudioSource Setup ---
         _audioSource = GetComponent<AudioSource>();
         if (_audioSource == null)
         {
@@ -61,10 +64,7 @@ public class FracturableEnemy : MonoBehaviour
         }
         _audioSource.playOnAwake = false;
         _audioSource.loop = false;
-        _audioSource.volume = beepVolume; // <<<<----- SET THE VOLUME HERE
-        // Optional: Set spatial blend if you want 3D sound positioning for the beep
-        // _audioSource.spatialBlend = 1.0f;
-
+        _audioSource.volume = beepVolume; // Beep volume is the default for this AudioSource
 
         // --- Whole Mesh Setup ---
         if (wholeMeshObject == null)
@@ -205,8 +205,7 @@ public class FracturableEnemy : MonoBehaviour
 
             if (currentlyFlashedState && beepSoundClip != null && _audioSource != null)
             {
-                // PlayOneShot will use the _audioSource.volume set in Awake
-                _audioSource.PlayOneShot(beepSoundClip);
+                _audioSource.PlayOneShot(beepSoundClip); // Uses _audioSource.volume (beepVolume)
             }
 
             yield return new WaitForSeconds(halfCycleDuration);
@@ -279,17 +278,38 @@ public class FracturableEnemy : MonoBehaviour
     void FractureAndExplode(Vector3 explosionPrimaryDirection, float forceToApply, bool isAutoExplosion, bool wasFlashingOrHit)
     {
         if (_isFractured) return;
-        _isFractured = true;
-        _isFlashing = false;
+
+        // --- PLAY FRACTURE SOUND EARLY ---
+        if (_audioSource != null && fractureSoundClips != null && fractureSoundClips.Length > 0)
+        {
+            int randomIndex = Random.Range(0, fractureSoundClips.Length);
+            AudioClip clipToPlay = fractureSoundClips[randomIndex];
+            if (clipToPlay != null)
+            {
+                // PlayOneShot will use the _audioSource.volume set in Awake (which is beepVolume by default)
+                //If you added a separate fractureSoundVolume field and want to use it:
+                _audioSource.PlayOneShot(clipToPlay, fractureSoundVolume);
+            }
+        }
+        // --- END FRACTURE SOUND ---
+
+        _isFractured = true; // Set fractured state AFTER playing sound but before disabling things
+
+        _isFlashing = false; // Ensure flashing stops
         if (_flashingCoroutine != null)
         {
             StopCoroutine(_flashingCoroutine);
             _flashingCoroutine = null;
         }
-        if (_autoExplodeCoroutine != null)
+        // AutoExplodeCoroutine might be the one calling this, or already stopped by NotifyHit
+        if (_autoExplodeCoroutine != null && !isAutoExplosion) // Only stop if not self-triggered
         {
             StopCoroutine(_autoExplodeCoroutine);
             _autoExplodeCoroutine = null;
+        }
+        else if (isAutoExplosion && _autoExplodeCoroutine != null)
+        {
+            // Let the auto explode coroutine finish its current execution if it called this
         }
 
 
