@@ -38,12 +38,24 @@ public class GameManager : MonoBehaviour
     public GameObject gameOverPanel;
     public Button restartButton;
 
-    // >>> NEW: Enemy Hit Sounds
-    [Header("Enemy Hit Sounds")]
-    [Tooltip("Assign different sound clips for enemy hits. One will be chosen randomly.")]
+    [Header("Enemy Hit Sounds (by Projectile)")]
+    [Tooltip("Assign different sound clips for enemy hits BY PROJECTILES. One will be chosen randomly.")]
     public AudioClip[] enemyHitSounds;
     [Tooltip("Default volume for enemy hit sounds.")]
     public float enemyHitSoundVolume = 0.8f;
+
+    [Header("Generic Cube Impact Sounds")]
+    [Tooltip("Sound clips for general cube impacts (cubes hitting ground or other cubes). One chosen randomly.")]
+    public AudioClip[] genericImpactSounds;
+    [Tooltip("Default volume for generic impact sounds.")]
+    public float genericImpactSoundVolume = 0.6f;
+
+    // >>> NEW: Tower Block Hit by Projectile Sounds
+    [Header("Tower Block Hit Sounds (by Projectile)")]
+    [Tooltip("Sound clips for tower blocks hit BY PROJECTILES. One chosen randomly. Can be same as generic impacts if desired.")]
+    public AudioClip[] towerBlockHitSounds;
+    [Tooltip("Default volume for tower block hit sounds by projectiles.")]
+    public float towerBlockHitSoundVolume = 0.7f;
     // <<< END NEW
 
     private bool isGameOver = false;
@@ -55,10 +67,10 @@ public class GameManager : MonoBehaviour
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
 
-        // >>> NEW: Validate enemyHitSounds
+        // Validate enemyHitSounds (by projectile)
         if (enemyHitSounds == null || enemyHitSounds.Length == 0)
         {
-            Debug.LogWarning("Enemy Hit Sounds array is not assigned or is empty in GameManager. No sounds will play on enemy hit.");
+            Debug.LogWarning("Enemy Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on enemy projectile hits.");
         }
         else
         {
@@ -66,7 +78,39 @@ public class GameManager : MonoBehaviour
             {
                 if (enemyHitSounds[i] == null)
                 {
-                    Debug.LogWarning($"EnemyHitSounds element at index {i} in GameManager is not assigned. This sound will be skipped if chosen randomly.");
+                    Debug.LogWarning($"EnemyHitSounds (by Projectile) element at index {i} in GameManager is not assigned. This sound will be skipped.");
+                }
+            }
+        }
+
+        // Validate genericImpactSounds
+        if (genericImpactSounds == null || genericImpactSounds.Length == 0)
+        {
+            Debug.LogWarning("Generic Impact Sounds array is not assigned or is empty in GameManager. No generic impact sounds will play.");
+        }
+        else
+        {
+            for (int i = 0; i < genericImpactSounds.Length; i++)
+            {
+                if (genericImpactSounds[i] == null)
+                {
+                    Debug.LogWarning($"GenericImpactSounds element at index {i} in GameManager is not assigned. This sound will be skipped.");
+                }
+            }
+        }
+
+        // >>> NEW: Validate towerBlockHitSounds
+        if (towerBlockHitSounds == null || towerBlockHitSounds.Length == 0)
+        {
+            Debug.LogWarning("Tower Block Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on tower block projectile hits.");
+        }
+        else
+        {
+            for (int i = 0; i < towerBlockHitSounds.Length; i++)
+            {
+                if (towerBlockHitSounds[i] == null)
+                {
+                    Debug.LogWarning($"TowerBlockHitSounds (by Projectile) element at index {i} in GameManager is not assigned. This sound will be skipped.");
                 }
             }
         }
@@ -318,10 +362,10 @@ public class GameManager : MonoBehaviour
         _powerUpMessageCoroutine = null;
     }
 
-    // >>> NEW: Method to play enemy hit sound
+    // Method to play enemy hit sound (when hit by a projectile)
     public void PlayEnemyHitSound(Vector3 position)
     {
-        if (isGameOver) return; // Don't play sounds if game is over
+        if (isGameOver) return;
 
         if (enemyHitSounds != null && enemyHitSounds.Length > 0)
         {
@@ -329,14 +373,51 @@ public class GameManager : MonoBehaviour
             AudioClip clipToPlay = enemyHitSounds[randomIndex];
             if (clipToPlay != null)
             {
-                // PlayClipAtPoint creates a temporary AudioSource at the given position,
-                // plays the clip, and then destroys the AudioSource.
-                // Ideal for one-shot 3D sounds.
                 AudioSource.PlayClipAtPoint(clipToPlay, position, enemyHitSoundVolume);
             }
             else
             {
-                Debug.LogWarning($"Randomly selected enemy hit sound at index {randomIndex} in GameManager is null. No sound played.");
+                Debug.LogWarning($"Randomly selected enemy hit sound (projectile) at index {randomIndex} in GameManager is null. No sound played.");
+            }
+        }
+    }
+
+    // Method to play generic cube impact sound
+    public void PlayGenericImpactSound(Vector3 position)
+    {
+        if (isGameOver) return;
+
+        if (genericImpactSounds != null && genericImpactSounds.Length > 0)
+        {
+            int randomIndex = Random.Range(0, genericImpactSounds.Length);
+            AudioClip clipToPlay = genericImpactSounds[randomIndex];
+            if (clipToPlay != null)
+            {
+                AudioSource.PlayClipAtPoint(clipToPlay, position, genericImpactSoundVolume);
+            }
+            else
+            {
+                Debug.LogWarning($"Randomly selected generic impact sound at index {randomIndex} in GameManager is null. No sound played.");
+            }
+        }
+    }
+
+    // >>> NEW: Method to play tower block hit by projectile sound
+    public void PlayTowerBlockHitSound(Vector3 position)
+    {
+        if (isGameOver) return;
+
+        if (towerBlockHitSounds != null && towerBlockHitSounds.Length > 0)
+        {
+            int randomIndex = Random.Range(0, towerBlockHitSounds.Length);
+            AudioClip clipToPlay = towerBlockHitSounds[randomIndex];
+            if (clipToPlay != null)
+            {
+                AudioSource.PlayClipAtPoint(clipToPlay, position, towerBlockHitSoundVolume);
+            }
+            else
+            {
+                Debug.LogWarning($"Randomly selected tower block hit sound (projectile) at index {randomIndex} in GameManager is null. No sound played.");
             }
         }
     }

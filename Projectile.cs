@@ -2,27 +2,36 @@ using UnityEngine;
 
 public class Projectile : MonoBehaviour
 {
-    // The lifetime and fade-out are now handled by the FadeOutAndDestroy component
-    // attached by the ShootingController. This script focuses on collision effects.
-
     void OnCollisionEnter(Collision collision)
     {
+        GameObject hitObject = collision.gameObject;
+
         // Check if it hit an enemy
-        if (collision.gameObject.CompareTag("Enemy"))
+        if (hitObject.CompareTag("Enemy"))
         {
-            // The EnemyHitTarget script (on the enemy) will handle the scoring logic.
+            // The EnemyHitTarget script (on the enemy) will handle its own sound logic.
             // Destroy the projectile immediately upon hitting an enemy.
-            // This prevents the projectile from passing through or hitting multiple times.
-            // Debug.Log("Projectile hit enemy: " + collision.gameObject.name + ". Destroying projectile.");
+            Destroy(gameObject);
+        }
+        // Check if it hit a TowerBlock
+        else if (hitObject.CompareTag("TowerBlock"))
+        {
+            if (GameManager.Instance != null)
+            {
+                Vector3 hitPosition = transform.position; // Default position
+                if (collision.contacts.Length > 0)
+                {
+                    hitPosition = collision.contacts[0].point; // More precise position
+                }
+                GameManager.Instance.PlayTowerBlockHitSound(hitPosition); // New method call
+            }
             Destroy(gameObject);
         }
         // Optional: If projectiles should also be destroyed on hitting other specific things:
-        // else if (collision.gameObject.CompareTag("Ground"))
+        // else if (hitObject.CompareTag("Ground"))
         // {
-        //     Destroy(gameObject);
-        // }
-        // else if (collision.gameObject.CompareTag("TowerBlock")) // Assuming TowerBlock prefab is tagged "TowerBlock"
-        // {
+        //     // Potentially play a sound for projectile hitting ground?
+        //     // GameManager.Instance.PlayProjectileGroundHitSound(hitPosition);
         //     Destroy(gameObject);
         // }
     }

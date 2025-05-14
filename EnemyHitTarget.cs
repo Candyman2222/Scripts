@@ -8,18 +8,10 @@ public class EnemyHitTarget : MonoBehaviour
     private FracturableEnemy fracturableEnemyComponent;
     private bool isThisEnemyFracturable;
 
-    // >>> REMOVED: Sound related fields and Awake logic for AudioSource/hitSounds
-    // [Header("Sound Effects")]
-    // [Tooltip("Assign different sound clips for enemy hits. One will be chosen randomly.")]
-    // public AudioClip[] hitSounds;
-    // private AudioSource audioSource;
-
     void Awake()
     {
         fracturableEnemyComponent = GetComponent<FracturableEnemy>();
         isThisEnemyFracturable = (fracturableEnemyComponent != null);
-
-        // >>> REMOVED: AudioSource and hitSounds array setup
     }
 
     void OnCollisionEnter(Collision collision)
@@ -36,22 +28,28 @@ public class EnemyHitTarget : MonoBehaviour
     {
         if (hittingObject.CompareTag("Projectile"))
         {
-            bool shouldPlayHitSound = false;
-            Vector3 hitSoundPosition = transform.position; // Default position for sound
-
-            // Try to get a more precise impact point if collisionDetails are available
-            if (collisionDetails != null && collisionDetails.contacts.Length > 0)
+            // --- Sound Play Logic for Projectile Hit ---
+            // Play sound on EVERY projectile hit on an enemy.
+            // This happens regardless of whether it's the first hit, scores, or fractures.
+            if (GameManager.Instance != null)
             {
-                hitSoundPosition = collisionDetails.contacts[0].point;
+                Vector3 hitSoundPosition = transform.position; // Default position for sound
+                // Try to get a more precise impact point if collisionDetails are available
+                if (collisionDetails != null && collisionDetails.contacts.Length > 0)
+                {
+                    hitSoundPosition = collisionDetails.contacts[0].point;
+                }
+                GameManager.Instance.PlayEnemyHitSound(hitSoundPosition);
             }
+            // --- End Sound Play Logic ---
 
 
+            // --- Game Mechanics Logic (Fracturing, Scoring) ---
             if (isThisEnemyFracturable)
             {
-                if (!fracturableEnemyComponent.IsFractured())
+                if (!fracturableEnemyComponent.IsFractured()) // Only attempt to fracture if not already fractured
                 {
-                    shouldPlayHitSound = true; // Play sound on the hit that causes fracture
-
+                    // Original logic for getting impact direction and force
                     Rigidbody projectileRb = hittingObject.GetComponent<Rigidbody>();
                     Vector3 impactDirection;
                     float projectileContributionForce = 0f;
@@ -63,26 +61,25 @@ public class EnemyHitTarget : MonoBehaviour
                     }
                     else if (collisionDetails != null && collisionDetails.contacts.Length > 0)
                     {
-                        impactDirection = -collisionDetails.contacts[0].normal;
-                        projectileContributionForce = 5f;
+                        impactDirection = -collisionDetails.contacts[0].normal; // Use collision normal
+                        projectileContributionForce = 5f; // Default force if projectile velocity is negligible
                     }
                     else
                     {
+                        // Fallback if no collision details or rigidbody velocity
                         impactDirection = (transform.position - hittingObject.transform.position).normalized;
                         projectileContributionForce = 2f;
                     }
 
-                    if (impactDirection == Vector3.zero) impactDirection = transform.forward;
+                    if (impactDirection == Vector3.zero) impactDirection = transform.forward; // Ensure a valid direction
 
                     fracturableEnemyComponent.NotifyHitByProjectile(impactDirection, projectileContributionForce, hittingObject);
                 }
             }
             else // Standard, non-fracturable enemy
             {
-                if (!hasBeenHitAndScored)
+                if (!hasBeenHitAndScored) // Only score on the first hit for non-fracturable enemies
                 {
-                    shouldPlayHitSound = true; // Play sound on the hit that scores
-
                     if (GameManager.Instance != null)
                     {
                         GameManager.Instance.AddScore(1);
@@ -94,20 +91,15 @@ public class EnemyHitTarget : MonoBehaviour
                     }
                 }
             }
-
-            // >>> MODIFIED: Call GameManager to play the sound
-            if (shouldPlayHitSound && GameManager.Instance != null)
-            {
-                GameManager.Instance.PlayEnemyHitSound(hitSoundPosition);
-            }
-            // <<< END MODIFIED
+            // --- End Game Mechanics Logic ---
+            // Note: Projectile destruction is handled by the Projectile.cs script itself.
         }
     }
-
-    // >>> REMOVED: PlayRandomHitSound() method
 
     public void ResetState()
     {
         hasBeenHitAndScored = false;
+        // If fracturableEnemyComponent needs resetting, do it here
+        // e.g., if (fracturableEnemyComponent != null) fracturableEnemyComponent.ResetFractureState();
     }
 }
