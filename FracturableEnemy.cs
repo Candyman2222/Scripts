@@ -24,6 +24,12 @@ public class FracturableEnemy : MonoBehaviour
     private List<Renderer> _wholeMeshRenderers = new List<Renderer>();
     private Dictionary<Renderer, Color[]> _originalWholeMeshColors = new Dictionary<Renderer, Color[]>();
 
+    [Header("Audio")]
+    public AudioClip beepSoundClip;
+    [Range(0f, 1f)] // Add a slider in the Inspector for volume
+    public float beepVolume = 0.75f; // Default volume, adjustable in Inspector
+    private AudioSource _audioSource;
+
     [Header("Fractured Piece Physics & Lifetime")]
     public float pieceMass = 0.5f;
     public float pieceDrag = 0.5f;
@@ -46,6 +52,19 @@ public class FracturableEnemy : MonoBehaviour
     {
         mainRigidbody = GetComponent<Rigidbody>();
         mainCollider = GetComponent<Collider>();
+
+        // --- AudioSource Setup ---
+        _audioSource = GetComponent<AudioSource>();
+        if (_audioSource == null)
+        {
+            _audioSource = gameObject.AddComponent<AudioSource>();
+        }
+        _audioSource.playOnAwake = false;
+        _audioSource.loop = false;
+        _audioSource.volume = beepVolume; // <<<<----- SET THE VOLUME HERE
+        // Optional: Set spatial blend if you want 3D sound positioning for the beep
+        // _audioSource.spatialBlend = 1.0f;
+
 
         // --- Whole Mesh Setup ---
         if (wholeMeshObject == null)
@@ -90,15 +109,12 @@ public class FracturableEnemy : MonoBehaviour
             Rigidbody pieceRb = fracturedPiecesRbs[i];
             if (pieceRb == null || pieceRb == mainRigidbody) continue;
 
-            // *** KEY CHANGE: Deactivate piece GameObjects initially ***
-            pieceRb.gameObject.SetActive(false); // This will hide them and stop their components
-
-            // The rest of the setup still happens, so when activated, they are ready
+            pieceRb.gameObject.SetActive(false);
             pieceRb.isKinematic = true;
             pieceRb.useGravity = false;
 
             Collider pieceCollider = pieceRb.GetComponent<Collider>();
-            if (pieceCollider != null) pieceCollider.enabled = false; // Already implicitly disabled by SetActive(false), but good for clarity
+            if (pieceCollider != null) pieceCollider.enabled = false;
             else Debug.LogWarning($"Piece '{pieceRb.gameObject.name}' missing Collider.", pieceRb.gameObject);
 
             Renderer pieceRenderer = pieceRb.GetComponentInChildren<MeshRenderer>();
@@ -111,11 +127,9 @@ public class FracturableEnemy : MonoBehaviour
                     instanceMaterials[matIdx] = new Material(pieceRenderer.materials[matIdx]);
                     instanceColors[matIdx] = instanceMaterials[matIdx].color;
                 }
-                pieceRenderer.materials = instanceMaterials; // Assign instances
+                pieceRenderer.materials = instanceMaterials;
                 originalPieceMaterialsCache[pieceRenderer] = instanceMaterials;
                 originalPieceColorsCache[pieceRenderer] = instanceColors;
-
-                // (Material property check for fading - can remain)
             }
             else Debug.LogWarning($"Piece '{pieceRb.gameObject.name}' missing MeshRenderer.", pieceRb.gameObject);
             validPieceCount++;
@@ -131,7 +145,6 @@ public class FracturableEnemy : MonoBehaviour
         else Debug.LogWarning("Main Rigidbody not found.", this);
     }
 
-    // ... (Start, Update, AutoExplodeTimerAndFlashCoroutine, FlashWholeMeshCoroutine, GetOriginalRendererColor, NotifyHitByProjectile, SetWholeMeshColor, _wholeMeshRenderersInitialized methods remain the same) ...
     void Start()
     {
         _autoExplodeCoroutine = StartCoroutine(AutoExplodeTimerAndFlashCoroutine());
@@ -153,27 +166,28 @@ public class FracturableEnemy : MonoBehaviour
             yield return new WaitForSeconds(waitTimeBeforeFlash);
         }
 
-        if (!_isFractured && isActiveAndEnabled) // Check again before starting flash
+        if (!_isFractured && isActiveAndEnabled)
         {
             _isFlashing = true;
             _flashingCoroutine = StartCoroutine(FlashWholeMeshCoroutine());
-            yield return new WaitForSeconds(Mathf.Max(0, timeToStartFlashing)); // Wait for remaining time
+            yield return new WaitForSeconds(Mathf.Max(0, timeToStartFlashing));
         }
 
         if (!_isFractured && isActiveAndEnabled)
         {
             Vector3 explosionDir = (mainRigidbody != null && currentVelocity.sqrMagnitude > 0.01f) ? currentVelocity.normalized : transform.forward;
-            FractureAndExplode(explosionDir, forceOnAutoExplode, true, true); // isAutoExplosion = true, wasFlashing = true
+            FractureAndExplode(explosionDir, forceOnAutoExplode, true, _isFlashing);
         }
     }
 
     IEnumerator FlashWholeMeshCoroutine()
     {
-        bool currentlyFlashed = false;
-        while (_isFlashing && !_isFractured) // Keep flashing as long as _isFlashing is true and not fractured
+        bool currentlyFlashedState = false;
+        float halfCycleDuration = flashCycleDuration / 2f;
+
+        while (_isFlashing && !_isFractured)
         {
-            currentlyFlashed = !currentlyFlashed;
-            // Color targetColor = currentlyFlashed ? flashColor : GetOriginalRendererColor(null); // Gets first original color or white
+            currentlyFlashedState = !currentlyFlashedState;
 
             foreach (Renderer rend in _wholeMeshRenderers)
             {
@@ -183,15 +197,22 @@ public class FracturableEnemy : MonoBehaviour
                     {
                         if (rend.materials[i].HasProperty("_Color"))
                         {
-                            rend.materials[i].color = currentlyFlashed ? flashColor : originalColors[i];
+                            rend.materials[i].color = currentlyFlashedState ? flashColor : originalColors[i];
                         }
                     }
                 }
             }
-            yield return new WaitForSeconds(flashCycleDuration / 2f); // Half cycle for on, half for off
+
+            if (currentlyFlashedState && beepSoundClip != null && _audioSource != null)
+            {
+                // PlayOneShot will use the _audioSource.volume set in Awake
+                _audioSource.PlayOneShot(beepSoundClip);
+            }
+
+            yield return new WaitForSeconds(halfCycleDuration);
         }
-        // Ensure color is reset if flashing stops for reasons other than fracture (e.g. script disabled)
-        if (!_isFractured)
+
+        if (!_isFractured && wholeMeshObject != null && wholeMeshObject.activeSelf)
         {
             SetWholeMeshColorToOriginal();
         }
@@ -213,36 +234,26 @@ public class FracturableEnemy : MonoBehaviour
             }
         }
     }
-
-
-    // Helper to get an original color for a specific renderer (or a default)
-    private Color GetOriginalRendererColor(Renderer specificRenderer, int materialIndex = 0)
-    {
-        if (specificRenderer != null && _originalWholeMeshColors.TryGetValue(specificRenderer, out Color[] colors) && materialIndex < colors.Length)
-        {
-            return colors[materialIndex];
-        }
-        // Fallback if specific renderer not found or if called with null
-        foreach (var kvp in _originalWholeMeshColors)
-        {
-            if (kvp.Value.Length > materialIndex) return kvp.Value[materialIndex];
-        }
-        return Color.white; // Absolute fallback
-    }
-
-
     public void NotifyHitByProjectile(Vector3 hitDirection, float projectileImpactForce, GameObject projectileThatHit)
     {
         if (_isFractured) return;
 
-        if (_autoExplodeCoroutine != null) StopCoroutine(_autoExplodeCoroutine);
-        if (_flashingCoroutine != null) StopCoroutine(_flashingCoroutine);
+        bool wasFlashingBeforeHit = _isFlashing;
+
+        if (_autoExplodeCoroutine != null)
+        {
+            StopCoroutine(_autoExplodeCoroutine);
+            _autoExplodeCoroutine = null;
+        }
+        if (_flashingCoroutine != null)
+        {
+            StopCoroutine(_flashingCoroutine);
+            _flashingCoroutine = null;
+        }
         _isFlashing = false;
 
-        SetWholeMeshColor(flashColor);
-
         float actualForceToApply = baseForceOnHit + projectileImpactForce;
-        FractureAndExplode(hitDirection.normalized, actualForceToApply, false, true);
+        FractureAndExplode(hitDirection.normalized, actualForceToApply, false, wasFlashingBeforeHit);
     }
 
     void SetWholeMeshColor(Color color)
@@ -265,12 +276,22 @@ public class FracturableEnemy : MonoBehaviour
         return _wholeMeshRenderers != null && _wholeMeshRenderers.Count > 0 && _originalWholeMeshColors.Count > 0;
     }
 
-
     void FractureAndExplode(Vector3 explosionPrimaryDirection, float forceToApply, bool isAutoExplosion, bool wasFlashingOrHit)
     {
         if (_isFractured) return;
         _isFractured = true;
         _isFlashing = false;
+        if (_flashingCoroutine != null)
+        {
+            StopCoroutine(_flashingCoroutine);
+            _flashingCoroutine = null;
+        }
+        if (_autoExplodeCoroutine != null)
+        {
+            StopCoroutine(_autoExplodeCoroutine);
+            _autoExplodeCoroutine = null;
+        }
+
 
         if (GameManager.Instance != null) GameManager.Instance.AddScore(scoreValue);
 
@@ -282,13 +303,12 @@ public class FracturableEnemy : MonoBehaviour
         {
             if (pieceRb == null || pieceRb == mainRigidbody) continue;
 
-            // *** KEY CHANGE: Activate piece GameObject ***
             pieceRb.gameObject.SetActive(true);
 
             Collider pieceCollider = pieceRb.GetComponent<Collider>();
             if (pieceCollider != null) pieceCollider.enabled = true;
 
-            if (pieceRb.isKinematic) pieceRb.isKinematic = false; // Should already be true from Awake
+            if (pieceRb.isKinematic) pieceRb.isKinematic = false;
 
             pieceRb.useGravity = useGravityOnPieces;
             pieceRb.mass = pieceMass;
@@ -334,6 +354,7 @@ public class FracturableEnemy : MonoBehaviour
                 {
                     for (int i = 0; i < pieceRenderer.materials.Length; i++) originalPieceColorsCache[pieceRenderer][i] = pieceRenderer.materials[i].color;
                 }
+
                 StartCoroutine(FadeOutPieceCoroutine(pieceRenderer, pieceVisibleLifetime, pieceFadeOutDuration));
             }
             else
@@ -343,16 +364,17 @@ public class FracturableEnemy : MonoBehaviour
         }
         Destroy(gameObject, pieceVisibleLifetime + pieceFadeOutDuration + 0.5f);
     }
-
-    // ... (FadeOutPieceCoroutine, IsFractured, OnDisable, OnDestroy methods remain the same) ...
     IEnumerator FadeOutPieceCoroutine(Renderer pieceRenderer, float visibleDuration, float fadeDuration)
     {
         yield return new WaitForSeconds(visibleDuration);
 
+        if (pieceRenderer == null) yield break;
+
         Material[] currentMaterials = pieceRenderer.materials;
         foreach (Material mat in currentMaterials)
         {
-            if (mat.HasProperty("_Mode")) // Standard Shader
+            if (mat == null) continue;
+            if (mat.HasProperty("_Mode"))
             {
                 mat.SetOverrideTag("RenderType", "Transparent");
                 mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
@@ -362,29 +384,42 @@ public class FracturableEnemy : MonoBehaviour
                 mat.EnableKeyword("_ALPHABLEND_ON");
                 mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                 mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-                mat.SetFloat("_Mode", 2); // Mode 2 is Fade
+                mat.SetFloat("_Mode", 2);
             }
         }
 
         float elapsedTime = 0f;
         Color[] startColors = new Color[currentMaterials.Length];
 
-        if (originalPieceColorsCache.TryGetValue(pieceRenderer, out Color[] cachedColors))
+        if (originalPieceColorsCache.TryGetValue(pieceRenderer, out Color[] cachedColors) && cachedColors.Length == currentMaterials.Length)
         {
             for (int i = 0; i < currentMaterials.Length; i++) startColors[i] = cachedColors[i];
         }
         else
         {
-            for (int i = 0; i < currentMaterials.Length; i++) startColors[i] = currentMaterials[i].color;
+            for (int i = 0; i < currentMaterials.Length; i++)
+            {
+                if (currentMaterials[i] != null && currentMaterials[i].HasProperty("_Color"))
+                {
+                    startColors[i] = currentMaterials[i].color;
+                }
+                else
+                {
+                    startColors[i] = Color.white;
+                }
+            }
         }
+
 
         while (elapsedTime < fadeDuration)
         {
+            if (pieceRenderer == null) yield break;
+
             elapsedTime += Time.deltaTime;
             float alpha = Mathf.Clamp01(1.0f - (elapsedTime / fadeDuration));
             for (int i = 0; i < currentMaterials.Length; i++)
             {
-                if (currentMaterials[i].HasProperty("_Color"))
+                if (currentMaterials[i] != null && currentMaterials[i].HasProperty("_Color"))
                 {
                     Color newColor = startColors[i];
                     newColor.a = alpha;
@@ -394,28 +429,37 @@ public class FracturableEnemy : MonoBehaviour
             yield return null;
         }
 
-        for (int i = 0; i < currentMaterials.Length; i++)
+        if (pieceRenderer != null)
         {
-            if (currentMaterials[i].HasProperty("_Color"))
+            for (int i = 0; i < currentMaterials.Length; i++)
             {
-                Color finalColor = startColors[i];
-                finalColor.a = 0;
-                currentMaterials[i].color = finalColor;
+                if (currentMaterials[i] != null && currentMaterials[i].HasProperty("_Color"))
+                {
+                    Color finalColor = startColors[i];
+                    finalColor.a = 0;
+                    currentMaterials[i].color = finalColor;
+                }
             }
+            Destroy(pieceRenderer.gameObject);
         }
-        if (pieceRenderer != null && pieceRenderer.gameObject != null) Destroy(pieceRenderer.gameObject);
     }
-
     public bool IsFractured() => _isFractured;
 
     void OnDisable()
     {
-        if (_autoExplodeCoroutine != null) StopCoroutine(_autoExplodeCoroutine);
+        if (_autoExplodeCoroutine != null)
+        {
+            StopCoroutine(_autoExplodeCoroutine);
+            _autoExplodeCoroutine = null;
+        }
         if (_flashingCoroutine != null)
         {
             StopCoroutine(_flashingCoroutine);
-            // If disabling while flashing, ensure color is reset to original
-            if (!_isFractured) SetWholeMeshColorToOriginal();
+            if (!_isFractured && wholeMeshObject != null && wholeMeshObject.activeInHierarchy)
+            {
+                SetWholeMeshColorToOriginal();
+            }
+            _flashingCoroutine = null;
         }
         _isFlashing = false;
     }
@@ -437,9 +481,12 @@ public class FracturableEnemy : MonoBehaviour
 
         foreach (var kvp in originalPieceMaterialsCache)
         {
-            foreach (Material mat in kvp.Value)
+            if (kvp.Value != null)
             {
-                if (mat != null) Destroy(mat);
+                foreach (Material mat in kvp.Value)
+                {
+                    if (mat != null) Destroy(mat);
+                }
             }
         }
         originalPieceMaterialsCache.Clear();
