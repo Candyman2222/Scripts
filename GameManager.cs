@@ -57,6 +57,16 @@ public class GameManager : MonoBehaviour
     [Tooltip("Default volume for tower block hit sounds by projectiles.")]
     public float towerBlockHitSoundVolume = 0.7f;
 
+    // SFX for Power-Up Messages
+    [Header("Power-Up Message SFX")]
+    [Tooltip("Sound effect to play at each flash interval for the machine gun active message.")]
+    public AudioClip machineGunTextFlashSFX;
+    [Tooltip("Volume for the machine gun text flash SFX.")]
+    public float machineGunTextFlashSFXVolume = 0.7f;
+    [Tooltip("The exact text message that, when displayed, will trigger the machine gun flash SFX. Case-sensitive.")]
+    public string machineGunActiveMessageText = "MACHINE GUN ACTIVE!";
+
+
     private bool isGameOver = false;
     private Coroutine _powerUpMessageCoroutine;
     private Color _initialPowerUpMessageColor;
@@ -111,10 +121,11 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < sfxPoolSize; i++)
         {
             GameObject sfxPlayer = new GameObject("SfxPlayer_" + i);
-            sfxPlayer.transform.SetParent(this.transform);
+            sfxPlayer.transform.SetParent(this.transform); // Child to GameManager for organization
             AudioSource source = sfxPlayer.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = false;
+            // Initial spatialBlend for 3D sounds, can be overridden for 2D
             source.spatialBlend = 1.0f;
             sfxAudioSourcesPool.Add(source);
         }
@@ -144,6 +155,12 @@ public class GameManager : MonoBehaviour
             _initialPowerUpMessageColor = powerUpMessageTextTMP.color;
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
+
+        if (string.IsNullOrEmpty(machineGunActiveMessageText))
+        {
+            Debug.LogWarning("GameManager: 'Machine Gun Active Message Text' is not set in the Inspector. SFX for it might not trigger as expected if relying on a specific message string.");
+        }
+        // No specific warning for machineGunTextFlashSFX being null, as it's optional (no sound will play).
 
         if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
         if (highScoreTextTMP == null)
@@ -225,21 +242,18 @@ public class GameManager : MonoBehaviour
     {
         GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
         foreach (GameObject enemy in enemies) Destroy(enemy);
-        // Debug.Log($"Cleared {enemies.Length} enemies."); // Less verbose logging
     }
 
     void ClearAllProjectiles()
     {
         GameObject[] projectiles = GameObject.FindGameObjectsWithTag("Projectile");
         foreach (GameObject projectile in projectiles) Destroy(projectile);
-        // Debug.Log($"Cleared {projectiles.Length} projectiles.");
     }
 
     void ClearAllPowerUps()
     {
         GameObject[] powerUps = GameObject.FindGameObjectsWithTag("PowerUp");
         foreach (GameObject powerUp in powerUps) Destroy(powerUp);
-        // Debug.Log($"Cleared {powerUps.Length} power-ups.");
     }
 
     void CheckGameOverCondition()
@@ -266,33 +280,24 @@ public class GameManager : MonoBehaviour
         isGameOver = true;
         Debug.Log($"GAME OVER! Time survived: {FormatTime(gameTimeElapsed)}, Score: {currentScore}");
 
-        // --- High Score Logic ---
         bool newHighScoreSet = false;
-        // Time is the primary factor for a new high score
         if (gameTimeElapsed > highScoreTime)
         {
             highScoreTime = gameTimeElapsed;
-            highScoreValue = currentScore; // Save the score achieved with this new best time
+            highScoreValue = currentScore;
             PlayerPrefs.SetFloat(HighScoreTimeKey, highScoreTime);
             PlayerPrefs.SetInt(HighScoreValueKey, highScoreValue);
             PlayerPrefs.Save();
             newHighScoreSet = true;
             Debug.Log($"New High Score Set: Time {FormatTime(highScoreTime)}, Score {highScoreValue}");
         }
-        // --- End High Score Logic ---
 
         if (gameOverPanel != null)
         {
             gameOverPanel.SetActive(true);
             if (highScoreTextTMP != null)
             {
-                // Format as "High: 00:00 [ScoreValue]"
                 highScoreTextTMP.text = $"High: {FormatTime(highScoreTime)} {highScoreValue}";
-                if (newHighScoreSet)
-                {
-                    // Optional: Add visual feedback for new high score (e.g., change color)
-                    Debug.Log("Displayed new high score on panel.");
-                }
             }
         }
 
@@ -325,10 +330,8 @@ public class GameManager : MonoBehaviour
         UpdateScoreUI();
     }
 
-    public void ResetScoreOnNewTower() // This seems to be for a different game mechanic?
+    public void ResetScoreOnNewTower()
     {
-        // If this is meant to reset score during gameplay (e.g. new tower stage), it's fine.
-        // If it was meant for game start, StartNewGame() handles currentScore reset.
         currentScore = 0;
         UpdateScoreUI();
     }
@@ -371,6 +374,7 @@ public class GameManager : MonoBehaviour
         {
             StopCoroutine(_powerUpMessageCoroutine);
         }
+        // Set text before starting coroutine so it can check the correct message
         powerUpMessageTextTMP.text = message;
         _powerUpMessageCoroutine = StartCoroutine(DisplayAndFlashPowerUpMessageCoroutine());
     }
@@ -379,52 +383,101 @@ public class GameManager : MonoBehaviour
     {
         if (powerUpMessageTextTMP == null) yield break;
 
+        // Determine if this specific message should play the flash sound
+        bool playMachineGunFlashSound = !string.IsNullOrEmpty(machineGunActiveMessageText) &&
+                                        powerUpMessageTextTMP.text == machineGunActiveMessageText &&
+                                        machineGunTextFlashSFX != null;
+
         Color baseFlashColor = new Color(_initialPowerUpMessageColor.r, _initialPowerUpMessageColor.g, _initialPowerUpMessageColor.b, powerUpMessageMaxFlashAlpha);
-        powerUpMessageTextTMP.color = baseFlashColor;
+        powerUpMessageTextTMP.color = baseFlashColor; // Start bright
         powerUpMessageTextTMP.gameObject.SetActive(true);
 
         float elapsedTime = 0f;
-        bool currentlyBright = true;
+        bool currentlyBright = true; // Corresponds to powerUpMessageMaxFlashAlpha
+
+        // Play sound for the initial display if it's the machine gun message
+        if (playMachineGunFlashSound)
+        {
+            PlayPooledSfx2D(machineGunTextFlashSFX, machineGunTextFlashSFXVolume);
+        }
 
         while (elapsedTime < powerUpMessageDuration)
         {
+            // This yield marks the DURATION of the current flash state (bright or dim)
             yield return new WaitForSeconds(powerUpMessageFlashInterval);
             elapsedTime += powerUpMessageFlashInterval;
+
+            // If the total duration is up, break before playing another sound or changing alpha for the next state
             if (elapsedTime >= powerUpMessageDuration) break;
+
+            // A "flash interval" has passed, so play the sound (if applicable) before the visual change
+            if (playMachineGunFlashSound)
+            {
+                PlayPooledSfx2D(machineGunTextFlashSFX, machineGunTextFlashSFXVolume);
+            }
 
             currentlyBright = !currentlyBright;
             float targetAlpha = currentlyBright ? powerUpMessageMaxFlashAlpha : powerUpMessageMinFlashAlpha;
             powerUpMessageTextTMP.color = new Color(baseFlashColor.r, baseFlashColor.g, baseFlashColor.b, targetAlpha);
         }
 
-        powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
+        powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // Restore original color (including alpha)
         powerUpMessageTextTMP.gameObject.SetActive(false);
         _powerUpMessageCoroutine = null;
     }
 
+    // Plays a 3D sound from the pool
     private void PlayPooledSfx(AudioClip clip, Vector3 position, float volume, float pitch = 1.0f)
     {
         if (sfxAudioSourcesPool.Count == 0 || clip == null)
         {
-            if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play sound.");
-            if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip.");
+            // Optional: Add warnings if verbose logging is desired for missing clips/pool
+            // if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play 3D sound.");
+            // if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip (3D).");
             return;
         }
 
         AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
-        nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxPoolSize;
+        nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxAudioSourcesPool.Count;
 
-        if (sourceToUse.isPlaying)
-        {
-            sourceToUse.Stop();
-        }
+        if (sourceToUse.isPlaying) sourceToUse.Stop();
 
         sourceToUse.gameObject.transform.position = position;
+        sourceToUse.spatialBlend = 1.0f; // Ensure it's 3D
         sourceToUse.clip = clip;
         sourceToUse.volume = volume;
         sourceToUse.pitch = pitch;
         sourceToUse.Play();
     }
+
+    // Plays a 2D sound from the pool (new method for UI sounds etc.)
+    private void PlayPooledSfx2D(AudioClip clip, float volume, float pitch = 1.0f)
+    {
+        if (sfxAudioSourcesPool.Count == 0 || clip == null)
+        {
+            // Optional: Add warnings
+            // if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play 2D sound.");
+            // if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip (2D).");
+            return;
+        }
+
+        AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
+        nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxAudioSourcesPool.Count;
+
+        if (sourceToUse.isPlaying) sourceToUse.Stop();
+
+        sourceToUse.spatialBlend = 0.0f; // Make it 2D
+        // Position doesn't strictly matter for 2D sounds with spatialBlend = 0,
+        // but AudioSource is still a GameObject in the scene.
+        // If it needs a specific position (e.g., relative to camera for some 2D effects), set it here.
+        // For general UI sounds, its actual world position is often irrelevant.
+        // sourceToUse.gameObject.transform.position = mainCamera != null ? mainCamera.transform.position : Vector3.zero;
+        sourceToUse.clip = clip;
+        sourceToUse.volume = volume;
+        sourceToUse.pitch = pitch;
+        sourceToUse.Play();
+    }
+
 
     public void PlayEnemyHitSound(Vector3 position)
     {
@@ -432,7 +485,6 @@ public class GameManager : MonoBehaviour
         {
             AudioClip clipToPlay = enemyHitSounds[Random.Range(0, enemyHitSounds.Length)];
             if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, enemyHitSoundVolume);
-            // else Debug.LogWarning("Randomly selected enemy hit sound (projectile) is null."); // Less verbose
         }
     }
 
@@ -442,7 +494,6 @@ public class GameManager : MonoBehaviour
         {
             AudioClip clipToPlay = genericImpactSounds[Random.Range(0, genericImpactSounds.Length)];
             if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, genericImpactSoundVolume);
-            // else Debug.LogWarning("Randomly selected generic impact sound is null.");
         }
     }
 
@@ -452,12 +503,15 @@ public class GameManager : MonoBehaviour
         {
             AudioClip clipToPlay = towerBlockHitSounds[Random.Range(0, towerBlockHitSounds.Length)];
             if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, towerBlockHitSoundVolume);
-            // else Debug.LogWarning("Randomly selected tower block hit sound (projectile) is null.");
         }
     }
 
     void OnDestroy()
     {
         if (restartButton != null) restartButton.onClick.RemoveListener(RestartGame);
+        if (Instance == this) // Ensure we only nullify if this was the active instance
+        {
+            Instance = null;
+        }
     }
 }
