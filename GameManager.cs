@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine.UI;
 using System.Text;
 using System.Collections;
-using System.Collections.Generic; // For List if needed later
+using System.Collections.Generic; // For List
 
 public class GameManager : MonoBehaviour
 {
@@ -60,59 +60,58 @@ public class GameManager : MonoBehaviour
     private Coroutine _powerUpMessageCoroutine;
     private Color _initialPowerUpMessageColor;
 
+    // --- SFX Pooling ---
+    private List<AudioSource> sfxAudioSourcesPool = new List<AudioSource>();
+    [Header("SFX Pooling Settings")]
+    [Tooltip("Number of AudioSources in the pool for playing SFX.")]
+    public int sfxPoolSize = 8; // You can adjust this in the Inspector
+    private int nextAvailableSfxSourceIndex = 0;
+    // --- End SFX Pooling ---
+
     void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
+
+        InitializeSfxPool(); // Initialize the pool
 
         // Validate enemyHitSounds (by projectile)
         if (enemyHitSounds == null || enemyHitSounds.Length == 0)
         {
             Debug.LogWarning("Enemy Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on enemy projectile hits.");
         }
-        else
-        {
-            for (int i = 0; i < enemyHitSounds.Length; i++)
-            {
-                if (enemyHitSounds[i] == null)
-                {
-                    Debug.LogWarning($"EnemyHitSounds (by Projectile) element at index {i} in GameManager is not assigned. This sound will be skipped.");
-                }
-            }
-        }
-
-        // Validate genericImpactSounds
+        // ... (rest of the validation for sound arrays)
         if (genericImpactSounds == null || genericImpactSounds.Length == 0)
         {
             Debug.LogWarning("Generic Impact Sounds array is not assigned or is empty in GameManager. No generic impact sounds will play.");
         }
-        else
-        {
-            for (int i = 0; i < genericImpactSounds.Length; i++)
-            {
-                if (genericImpactSounds[i] == null)
-                {
-                    Debug.LogWarning($"GenericImpactSounds element at index {i} in GameManager is not assigned. This sound will be skipped.");
-                }
-            }
-        }
-
-        // Validate towerBlockHitSounds
         if (towerBlockHitSounds == null || towerBlockHitSounds.Length == 0)
         {
             Debug.LogWarning("Tower Block Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on tower block projectile hits.");
         }
-        else
-        {
-            for (int i = 0; i < towerBlockHitSounds.Length; i++)
-            {
-                if (towerBlockHitSounds[i] == null)
-                {
-                    Debug.LogWarning($"TowerBlockHitSounds (by Projectile) element at index {i} in GameManager is not assigned. This sound will be skipped.");
-                }
-            }
-        }
     }
+
+    void InitializeSfxPool()
+    {
+        if (sfxPoolSize <= 0)
+        {
+            Debug.LogWarning("SFX Pool Size is 0 or negative. SFX pooling will be disabled.");
+            return;
+        }
+        for (int i = 0; i < sfxPoolSize; i++)
+        {
+            GameObject sfxPlayer = new GameObject("SfxPlayer_" + i);
+            sfxPlayer.transform.SetParent(this.transform); // Child of GameManager
+            AudioSource source = sfxPlayer.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = false;
+            source.spatialBlend = 1.0f; // Ensure 3D sound
+            // You might want to set other defaults like rolloff mode, min/max distance if needed
+            sfxAudioSourcesPool.Add(source);
+        }
+        Debug.Log($"SFX Pool initialized with {sfxAudioSourcesPool.Count} AudioSources.");
+    }
+
 
     void Start()
     {
@@ -153,7 +152,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (isGameOver) return; // This still prevents game logic like timer updates and new game over checks
+        if (isGameOver) return;
         gameTimeElapsed += Time.deltaTime;
         UpdateTimerUI();
         CheckGameOverCondition();
@@ -280,7 +279,7 @@ public class GameManager : MonoBehaviour
 
     public void AddScore(int amount)
     {
-        if (isGameOver) return; // Score should probably still stop on game over
+        if (isGameOver) return;
         currentScore += amount;
         UpdateScoreUI();
     }
@@ -314,7 +313,7 @@ public class GameManager : MonoBehaviour
 
     public void ToggleMachineGunMode()
     {
-        if (shootingController != null && !isGameOver) // Toggling modes should probably stop on game over
+        if (shootingController != null && !isGameOver)
         {
             shootingController.ToggleMachineGunMode();
         }
@@ -323,7 +322,7 @@ public class GameManager : MonoBehaviour
     public void ShowPowerUpMessage(string message)
     {
         if (powerUpMessageTextTMP == null) return;
-        if (isGameOver) return; // Power-up messages likely shouldn't show after game over
+        if (isGameOver) return;
 
         if (_powerUpMessageCoroutine != null)
         {
@@ -360,62 +359,81 @@ public class GameManager : MonoBehaviour
         _powerUpMessageCoroutine = null;
     }
 
-    // Method to play enemy hit sound (when hit by a projectile)
+    // --- Pooled SFX Player ---
+    private void PlayPooledSfx(AudioClip clip, Vector3 position, float volume, float pitch = 1.0f)
+    {
+        if (sfxAudioSourcesPool.Count == 0 || clip == null)
+        {
+            if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play sound.");
+            if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip.");
+            return;
+        }
+
+        AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
+        nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxPoolSize;
+
+        // If the source is still playing, we just override it for short SFX.
+        // For more complex needs (e.g., not interrupting important sounds),
+        // you'd need more sophisticated pool management.
+        if (sourceToUse.isPlaying)
+        {
+            sourceToUse.Stop();
+        }
+
+        sourceToUse.gameObject.transform.position = position;
+        sourceToUse.clip = clip;
+        sourceToUse.volume = volume;
+        sourceToUse.pitch = pitch; // Added pitch control
+        // spatialBlend is set during initialization
+        sourceToUse.Play();
+    }
+
+    // --- Public Sound Playing Methods (Using the Pool) ---
+
     public void PlayEnemyHitSound(Vector3 position)
     {
-        // if (isGameOver) return; // <<< REMOVED THIS LINE
-
         if (enemyHitSounds != null && enemyHitSounds.Length > 0)
         {
-            int randomIndex = Random.Range(0, enemyHitSounds.Length);
-            AudioClip clipToPlay = enemyHitSounds[randomIndex];
+            AudioClip clipToPlay = enemyHitSounds[Random.Range(0, enemyHitSounds.Length)];
             if (clipToPlay != null)
             {
-                AudioSource.PlayClipAtPoint(clipToPlay, position, enemyHitSoundVolume);
+                PlayPooledSfx(clipToPlay, position, enemyHitSoundVolume);
             }
             else
             {
-                Debug.LogWarning($"Randomly selected enemy hit sound (projectile) at index {randomIndex} in GameManager is null. No sound played.");
+                Debug.LogWarning("Randomly selected enemy hit sound (projectile) is null. No sound played.");
             }
         }
     }
 
-    // Method to play generic cube impact sound
     public void PlayGenericImpactSound(Vector3 position)
     {
-        // if (isGameOver) return; // <<< REMOVED THIS LINE
-
         if (genericImpactSounds != null && genericImpactSounds.Length > 0)
         {
-            int randomIndex = Random.Range(0, genericImpactSounds.Length);
-            AudioClip clipToPlay = genericImpactSounds[randomIndex];
+            AudioClip clipToPlay = genericImpactSounds[Random.Range(0, genericImpactSounds.Length)];
             if (clipToPlay != null)
             {
-                AudioSource.PlayClipAtPoint(clipToPlay, position, genericImpactSoundVolume);
+                PlayPooledSfx(clipToPlay, position, genericImpactSoundVolume);
             }
             else
             {
-                Debug.LogWarning($"Randomly selected generic impact sound at index {randomIndex} in GameManager is null. No sound played.");
+                Debug.LogWarning("Randomly selected generic impact sound is null. No sound played.");
             }
         }
     }
 
-    // Method to play tower block hit by projectile sound
     public void PlayTowerBlockHitSound(Vector3 position)
     {
-        // if (isGameOver) return; // <<< REMOVED THIS LINE
-
         if (towerBlockHitSounds != null && towerBlockHitSounds.Length > 0)
         {
-            int randomIndex = Random.Range(0, towerBlockHitSounds.Length);
-            AudioClip clipToPlay = towerBlockHitSounds[randomIndex];
+            AudioClip clipToPlay = towerBlockHitSounds[Random.Range(0, towerBlockHitSounds.Length)];
             if (clipToPlay != null)
             {
-                AudioSource.PlayClipAtPoint(clipToPlay, position, towerBlockHitSoundVolume);
+                PlayPooledSfx(clipToPlay, position, towerBlockHitSoundVolume);
             }
             else
             {
-                Debug.LogWarning($"Randomly selected tower block hit sound (projectile) at index {randomIndex} in GameManager is null. No sound played.");
+                Debug.LogWarning("Randomly selected tower block hit sound (projectile) is null. No sound played.");
             }
         }
     }
