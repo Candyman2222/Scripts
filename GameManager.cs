@@ -50,13 +50,11 @@ public class GameManager : MonoBehaviour
     [Tooltip("Default volume for generic impact sounds.")]
     public float genericImpactSoundVolume = 0.6f;
 
-    // >>> NEW: Tower Block Hit by Projectile Sounds
     [Header("Tower Block Hit Sounds (by Projectile)")]
     [Tooltip("Sound clips for tower blocks hit BY PROJECTILES. One chosen randomly. Can be same as generic impacts if desired.")]
     public AudioClip[] towerBlockHitSounds;
     [Tooltip("Default volume for tower block hit sounds by projectiles.")]
     public float towerBlockHitSoundVolume = 0.7f;
-    // <<< END NEW
 
     private bool isGameOver = false;
     private Coroutine _powerUpMessageCoroutine;
@@ -99,7 +97,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // >>> NEW: Validate towerBlockHitSounds
+        // Validate towerBlockHitSounds
         if (towerBlockHitSounds == null || towerBlockHitSounds.Length == 0)
         {
             Debug.LogWarning("Tower Block Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on tower block projectile hits.");
@@ -114,7 +112,6 @@ public class GameManager : MonoBehaviour
                 }
             }
         }
-        // <<< END NEW
     }
 
     void Start()
@@ -156,7 +153,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (isGameOver) return;
+        if (isGameOver) return; // This still prevents game logic like timer updates and new game over checks
         gameTimeElapsed += Time.deltaTime;
         UpdateTimerUI();
         CheckGameOverCondition();
@@ -283,7 +280,7 @@ public class GameManager : MonoBehaviour
 
     public void AddScore(int amount)
     {
-        if (isGameOver) return;
+        if (isGameOver) return; // Score should probably still stop on game over
         currentScore += amount;
         UpdateScoreUI();
     }
@@ -317,7 +314,7 @@ public class GameManager : MonoBehaviour
 
     public void ToggleMachineGunMode()
     {
-        if (shootingController != null && !isGameOver)
+        if (shootingController != null && !isGameOver) // Toggling modes should probably stop on game over
         {
             shootingController.ToggleMachineGunMode();
         }
@@ -326,6 +323,7 @@ public class GameManager : MonoBehaviour
     public void ShowPowerUpMessage(string message)
     {
         if (powerUpMessageTextTMP == null) return;
+        if (isGameOver) return; // Power-up messages likely shouldn't show after game over
 
         if (_powerUpMessageCoroutine != null)
         {
@@ -365,7 +363,7 @@ public class GameManager : MonoBehaviour
     // Method to play enemy hit sound (when hit by a projectile)
     public void PlayEnemyHitSound(Vector3 position)
     {
-        if (isGameOver) return;
+        // if (isGameOver) return; // <<< REMOVED THIS LINE
 
         if (enemyHitSounds != null && enemyHitSounds.Length > 0)
         {
@@ -385,7 +383,7 @@ public class GameManager : MonoBehaviour
     // Method to play generic cube impact sound
     public void PlayGenericImpactSound(Vector3 position)
     {
-        if (isGameOver) return;
+        // if (isGameOver) return; // <<< REMOVED THIS LINE
 
         if (genericImpactSounds != null && genericImpactSounds.Length > 0)
         {
@@ -402,10 +400,10 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // >>> NEW: Method to play tower block hit by projectile sound
+    // Method to play tower block hit by projectile sound
     public void PlayTowerBlockHitSound(Vector3 position)
     {
-        if (isGameOver) return;
+        // if (isGameOver) return; // <<< REMOVED THIS LINE
 
         if (towerBlockHitSounds != null && towerBlockHitSounds.Length > 0)
         {
@@ -421,7 +419,6 @@ public class GameManager : MonoBehaviour
             }
         }
     }
-    // <<< END NEW
 
     void OnDestroy()
     {
