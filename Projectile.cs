@@ -11,7 +11,7 @@ public class Projectile : MonoBehaviour
         {
             // The EnemyHitTarget script (on the enemy) will handle its own sound logic.
             // Destroy the projectile immediately upon hitting an enemy.
-            Destroy(gameObject);
+            //Destroy(gameObject);
         }
         // Check if it hit a TowerBlock
         else if (hitObject.CompareTag("TowerBlock"))
@@ -25,7 +25,7 @@ public class Projectile : MonoBehaviour
                 }
                 GameManager.Instance.PlayTowerBlockHitSound(hitPosition); // New method call
             }
-            Destroy(gameObject);
+            //Destroy(gameObject);
         }
         // Optional: If projectiles should also be destroyed on hitting other specific things:
         // else if (hitObject.CompareTag("Ground"))
