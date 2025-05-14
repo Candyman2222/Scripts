@@ -64,7 +64,7 @@ public class ShootingController : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null)
         {
-            Debug.LogWarning("AudioSource component not found on this GameObject. Adding one automatically for shoot sounds.");
+            Debug.Log("AudioSource component not found on this GameObject. Adding one automatically for shoot sounds.");
             audioSource = gameObject.AddComponent<AudioSource>();
         }
         audioSource.playOnAwake = false;
