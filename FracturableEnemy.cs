@@ -8,8 +8,8 @@ public class FracturableEnemy : MonoBehaviour
     public GameObject wholeMeshObject;
     public List<Rigidbody> fracturedPiecesRbs;
 
-    [Header("Behavior Timings & Forces")]
-    public float timeToAutoExplode = 7.0f;
+    [Header("Behavior & Forces")]
+    public float distanceToExplode = 4.0f; // New: X distance threshold for explosion
     public float forceOnAutoExplode = 10f;
     public float baseForceOnHit = 12f;
     public float upwardModifier = 0.3f;
@@ -17,7 +17,7 @@ public class FracturableEnemy : MonoBehaviour
 
     [Header("Flashing Effect (Whole Enemy)")]
     public Color flashColor = Color.red;
-    public float timeToStartFlashing = 2.0f;
+    public float distanceToStartFlashing = 8.0f; // New: X distance threshold for flashing
     public float flashCycleDuration = 0.5f;
     private bool _isFlashing = false;
     private Coroutine _flashingCoroutine;
@@ -47,7 +47,7 @@ public class FracturableEnemy : MonoBehaviour
     private Collider mainCollider;
     private Vector3 currentVelocity = Vector3.zero;
     private bool _isFractured = false;
-    private Coroutine _autoExplodeCoroutine;
+    private bool _insideExplodeZone = false; // Track if we're inside the explosion zone
 
     private Dictionary<Renderer, Material[]> originalPieceMaterialsCache = new Dictionary<Renderer, Material[]>();
     private Dictionary<Renderer, Color[]> originalPieceColorsCache = new Dictionary<Renderer, Color[]>();
@@ -145,37 +145,45 @@ public class FracturableEnemy : MonoBehaviour
         else Debug.LogWarning("Main Rigidbody not found.", this);
     }
 
-    void Start()
-    {
-        _autoExplodeCoroutine = StartCoroutine(AutoExplodeTimerAndFlashCoroutine());
-    }
-
     void Update()
     {
-        if (!_isFractured && mainRigidbody != null && !mainRigidbody.isKinematic)
+        if (_isFractured) return;
+
+        if (mainRigidbody != null && !mainRigidbody.isKinematic)
         {
             currentVelocity = mainRigidbody.linearVelocity;
         }
-    }
 
-    IEnumerator AutoExplodeTimerAndFlashCoroutine()
-    {
-        float waitTimeBeforeFlash = Mathf.Max(0, timeToAutoExplode - timeToStartFlashing);
-        if (waitTimeBeforeFlash > 0)
-        {
-            yield return new WaitForSeconds(waitTimeBeforeFlash);
-        }
+        // Check X position for flashing and explosion
+        float xPos = transform.position.x;
+        bool shouldBeFlashing = Mathf.Abs(xPos) < distanceToStartFlashing;
 
-        if (!_isFractured && isActiveAndEnabled)
+        // Start or stop flashing based on position
+        if (shouldBeFlashing && !_isFlashing)
         {
             _isFlashing = true;
             _flashingCoroutine = StartCoroutine(FlashWholeMeshCoroutine());
-            yield return new WaitForSeconds(Mathf.Max(0, timeToStartFlashing));
+        }
+        else if (!shouldBeFlashing && _isFlashing)
+        {
+            _isFlashing = false;
+            if (_flashingCoroutine != null)
+            {
+                StopCoroutine(_flashingCoroutine);
+                _flashingCoroutine = null;
+                SetWholeMeshColorToOriginal();
+            }
         }
 
-        if (!_isFractured && isActiveAndEnabled)
+        // Check if we should explode
+        bool shouldExplode = Mathf.Abs(xPos) < distanceToExplode;
+        if (shouldExplode && !_insideExplodeZone && !_isFractured)
         {
-            Vector3 explosionDir = (mainRigidbody != null && currentVelocity.sqrMagnitude > 0.01f) ? currentVelocity.normalized : transform.forward;
+            _insideExplodeZone = true;
+            // Explode when entering the explosion zone
+            Vector3 explosionDir = (mainRigidbody != null && currentVelocity.sqrMagnitude > 0.01f)
+                ? currentVelocity.normalized
+                : transform.forward;
             FractureAndExplode(explosionDir, forceOnAutoExplode, true, _isFlashing);
         }
     }
@@ -239,11 +247,6 @@ public class FracturableEnemy : MonoBehaviour
 
         bool wasFlashingBeforeHit = _isFlashing;
 
-        if (_autoExplodeCoroutine != null)
-        {
-            StopCoroutine(_autoExplodeCoroutine);
-            _autoExplodeCoroutine = null;
-        }
         if (_flashingCoroutine != null)
         {
             StopCoroutine(_flashingCoroutine);
@@ -301,17 +304,6 @@ public class FracturableEnemy : MonoBehaviour
             StopCoroutine(_flashingCoroutine);
             _flashingCoroutine = null;
         }
-        // AutoExplodeCoroutine might be the one calling this, or already stopped by NotifyHit
-        if (_autoExplodeCoroutine != null && !isAutoExplosion) // Only stop if not self-triggered
-        {
-            StopCoroutine(_autoExplodeCoroutine);
-            _autoExplodeCoroutine = null;
-        }
-        else if (isAutoExplosion && _autoExplodeCoroutine != null)
-        {
-            // Let the auto explode coroutine finish its current execution if it called this
-        }
-
 
         if (GameManager.Instance != null) GameManager.Instance.AddScore(scoreValue);
 
@@ -467,11 +459,6 @@ public class FracturableEnemy : MonoBehaviour
 
     void OnDisable()
     {
-        if (_autoExplodeCoroutine != null)
-        {
-            StopCoroutine(_autoExplodeCoroutine);
-            _autoExplodeCoroutine = null;
-        }
         if (_flashingCoroutine != null)
         {
             StopCoroutine(_flashingCoroutine);
