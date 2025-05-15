@@ -10,7 +10,7 @@ public class GameManager : MonoBehaviour
     public static GameManager Instance;
 
     public TowerGenerator towerGenerator;
-    public ShootingController shootingController;
+    public ShootingController shootingController; // Ensure this is assigned
     public EnemySpawner enemySpawner;
     public PowerUpSpawner powerUpSpawner;
 
@@ -30,6 +30,12 @@ public class GameManager : MonoBehaviour
     public float powerUpMessageMinFlashAlpha = 0.2f;
     [Range(0f, 1f)]
     public float powerUpMessageMaxFlashAlpha = 1.0f;
+
+    // NEW: Machine Gun Timer UI
+    [Header("Machine Gun UI")]
+    [Tooltip("Text element to display the machine gun timer.")]
+    public TextMeshProUGUI machineGunTimerTextTMP;
+    // END NEW
 
     private Camera mainCamera;
 
@@ -57,7 +63,6 @@ public class GameManager : MonoBehaviour
     [Tooltip("Default volume for tower block hit sounds by projectiles.")]
     public float towerBlockHitSoundVolume = 0.7f;
 
-    // SFX for Power-Up Messages
     [Header("Power-Up Message SFX")]
     [Tooltip("Sound effect to play at each flash interval for the machine gun active message.")]
     public AudioClip machineGunTextFlashSFX;
@@ -71,20 +76,16 @@ public class GameManager : MonoBehaviour
     private Coroutine _powerUpMessageCoroutine;
     private Color _initialPowerUpMessageColor;
 
-    // --- High Score ---
-    private float highScoreTime; // Stores the best time achieved
-    private int highScoreValue;  // Stores the score achieved with the best time
+    private float highScoreTime;
+    private int highScoreValue;
     private const string HighScoreTimeKey = "HighScoreTime";
-    private const string HighScoreValueKey = "HighScoreValue"; // PlayerPrefs key for the score value
-    // --- End High Score ---
+    private const string HighScoreValueKey = "HighScoreValue";
 
-    // --- SFX Pooling ---
     private List<AudioSource> sfxAudioSourcesPool = new List<AudioSource>();
     [Header("SFX Pooling Settings")]
     [Tooltip("Number of AudioSources in the pool for playing SFX.")]
     public int sfxPoolSize = 8;
     private int nextAvailableSfxSourceIndex = 0;
-    // --- End SFX Pooling ---
 
     void Awake()
     {
@@ -106,9 +107,8 @@ public class GameManager : MonoBehaviour
             Debug.LogWarning("Tower Block Hit Sounds (by Projectile) array is not assigned or is empty in GameManager. No sounds will play on tower block projectile hits.");
         }
 
-        // Load High Score Time and Value
         highScoreTime = PlayerPrefs.GetFloat(HighScoreTimeKey, 0f);
-        highScoreValue = PlayerPrefs.GetInt(HighScoreValueKey, 0); // Load the associated score
+        highScoreValue = PlayerPrefs.GetInt(HighScoreValueKey, 0);
     }
 
     void InitializeSfxPool()
@@ -121,11 +121,10 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < sfxPoolSize; i++)
         {
             GameObject sfxPlayer = new GameObject("SfxPlayer_" + i);
-            sfxPlayer.transform.SetParent(this.transform); // Child to GameManager for organization
+            sfxPlayer.transform.SetParent(this.transform);
             AudioSource source = sfxPlayer.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = false;
-            // Initial spatialBlend for 3D sounds, can be overridden for 2D
             source.spatialBlend = 1.0f;
             sfxAudioSourcesPool.Add(source);
         }
@@ -138,7 +137,7 @@ public class GameManager : MonoBehaviour
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
 
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
-        if (shootingController == null) { Debug.LogError("ShootingController not assigned!"); enabled = false; return; }
+        if (shootingController == null) { Debug.LogError("ShootingController not assigned! Machine gun timer UI will not work."); enabled = false; return; } // Critical for new UI
         if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned!"); enabled = false; return; }
         if (powerUpSpawner == null) { Debug.LogWarning("PowerUpSpawner not assigned! Power-ups will not spawn."); }
 
@@ -156,11 +155,21 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
+        // NEW: Initialize Machine Gun Timer UI
+        if (machineGunTimerTextTMP == null)
+        {
+            Debug.LogWarning("Machine Gun Timer Text (TextMeshPro) UI not assigned in GameManager. Timer will not be displayed.");
+        }
+        else
+        {
+            machineGunTimerTextTMP.gameObject.SetActive(false); // Hide it initially
+        }
+        // END NEW
+
         if (string.IsNullOrEmpty(machineGunActiveMessageText))
         {
             Debug.LogWarning("GameManager: 'Machine Gun Active Message Text' is not set in the Inspector. SFX for it might not trigger as expected if relying on a specific message string.");
         }
-        // No specific warning for machineGunTextFlashSFX being null, as it's optional (no sound will play).
 
         if (gameOverPanel == null) { Debug.LogError("Game Over Panel GameObject not assigned!"); enabled = false; return; }
         if (highScoreTextTMP == null)
@@ -182,9 +191,14 @@ public class GameManager : MonoBehaviour
     void Update()
     {
         if (isGameOver) return;
+
         gameTimeElapsed += Time.deltaTime;
         UpdateTimerUI();
         CheckGameOverCondition();
+
+        // NEW: Update Machine Gun Timer UI every frame
+        UpdateMachineGunTimerUI();
+        // END NEW
     }
 
     void StartNewGame()
@@ -204,6 +218,13 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
+        // NEW: Ensure Machine Gun Timer UI is reset/hidden
+        if (machineGunTimerTextTMP != null)
+        {
+            machineGunTimerTextTMP.gameObject.SetActive(false);
+        }
+        // END NEW
+
         ClearAllProjectiles();
         ClearAllEnemies();
         ClearAllPowerUps();
@@ -211,7 +232,7 @@ public class GameManager : MonoBehaviour
         if (shootingController != null)
         {
             shootingController.enabled = true;
-            shootingController.ResetShooting();
+            shootingController.ResetShooting(); // This will also call UpdateMachineGunTimerUI via ShootingController
         }
 
         if (towerGenerator != null)
@@ -220,7 +241,7 @@ public class GameManager : MonoBehaviour
             towerGenerator.GenerateTower();
         }
 
-        currentScore = 0; // Reset current score for the new game
+        currentScore = 0;
         UpdateScoreUI();
         gameTimeElapsed = 0f;
         UpdateTimerUI();
@@ -315,6 +336,13 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
+
+        // NEW: Hide Machine Gun Timer UI on game over
+        if (machineGunTimerTextTMP != null)
+        {
+            machineGunTimerTextTMP.gameObject.SetActive(false);
+        }
+        // END NEW
     }
 
     public void RestartGame()
@@ -357,11 +385,11 @@ public class GameManager : MonoBehaviour
         return timeStringBuilder.ToString();
     }
 
-    public void ToggleMachineGunMode()
+    public void ToggleMachineGunMode() // This is the GameManager's public method
     {
         if (shootingController != null && !isGameOver)
         {
-            shootingController.ToggleMachineGunMode();
+            shootingController.ToggleMachineGunMode(); // Calls the ShootingController's method
         }
     }
 
@@ -374,7 +402,6 @@ public class GameManager : MonoBehaviour
         {
             StopCoroutine(_powerUpMessageCoroutine);
         }
-        // Set text before starting coroutine so it can check the correct message
         powerUpMessageTextTMP.text = message;
         _powerUpMessageCoroutine = StartCoroutine(DisplayAndFlashPowerUpMessageCoroutine());
     }
@@ -383,19 +410,17 @@ public class GameManager : MonoBehaviour
     {
         if (powerUpMessageTextTMP == null) yield break;
 
-        // Determine if this specific message should play the flash sound
         bool playMachineGunFlashSound = !string.IsNullOrEmpty(machineGunActiveMessageText) &&
                                         powerUpMessageTextTMP.text == machineGunActiveMessageText &&
                                         machineGunTextFlashSFX != null;
 
         Color baseFlashColor = new Color(_initialPowerUpMessageColor.r, _initialPowerUpMessageColor.g, _initialPowerUpMessageColor.b, powerUpMessageMaxFlashAlpha);
-        powerUpMessageTextTMP.color = baseFlashColor; // Start bright
+        powerUpMessageTextTMP.color = baseFlashColor;
         powerUpMessageTextTMP.gameObject.SetActive(true);
 
         float elapsedTime = 0f;
-        bool currentlyBright = true; // Corresponds to powerUpMessageMaxFlashAlpha
+        bool currentlyBright = true;
 
-        // Play sound for the initial display if it's the machine gun message
         if (playMachineGunFlashSound)
         {
             PlayPooledSfx2D(machineGunTextFlashSFX, machineGunTextFlashSFXVolume);
@@ -403,14 +428,11 @@ public class GameManager : MonoBehaviour
 
         while (elapsedTime < powerUpMessageDuration)
         {
-            // This yield marks the DURATION of the current flash state (bright or dim)
             yield return new WaitForSeconds(powerUpMessageFlashInterval);
             elapsedTime += powerUpMessageFlashInterval;
 
-            // If the total duration is up, break before playing another sound or changing alpha for the next state
             if (elapsedTime >= powerUpMessageDuration) break;
 
-            // A "flash interval" has passed, so play the sound (if applicable) before the visual change
             if (playMachineGunFlashSound)
             {
                 PlayPooledSfx2D(machineGunTextFlashSFX, machineGunTextFlashSFXVolume);
@@ -421,63 +443,59 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.color = new Color(baseFlashColor.r, baseFlashColor.g, baseFlashColor.b, targetAlpha);
         }
 
-        powerUpMessageTextTMP.color = _initialPowerUpMessageColor; // Restore original color (including alpha)
+        powerUpMessageTextTMP.color = _initialPowerUpMessageColor;
         powerUpMessageTextTMP.gameObject.SetActive(false);
         _powerUpMessageCoroutine = null;
     }
 
-    // Plays a 3D sound from the pool
+    // NEW: Method to update the Machine Gun Timer UI
+    public void UpdateMachineGunTimerUI()
+    {
+        if (shootingController == null || machineGunTimerTextTMP == null)
+        {
+            if (machineGunTimerTextTMP != null) machineGunTimerTextTMP.gameObject.SetActive(false);
+            return;
+        }
+
+        // Check if the machine gun is active AND there's time remaining (for timed power-up)
+        if (shootingController.IsMachineGunCurrentlyActive && shootingController.MachineGunTimeRemaining > 0)
+        {
+            machineGunTimerTextTMP.gameObject.SetActive(true);
+            machineGunTimerTextTMP.text = $"{shootingController.MachineGunTimeRemaining:F1}";
+        }
+        else
+        {
+            machineGunTimerTextTMP.gameObject.SetActive(false);
+        }
+    }
+    // END NEW
+
     private void PlayPooledSfx(AudioClip clip, Vector3 position, float volume, float pitch = 1.0f)
     {
-        if (sfxAudioSourcesPool.Count == 0 || clip == null)
-        {
-            // Optional: Add warnings if verbose logging is desired for missing clips/pool
-            // if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play 3D sound.");
-            // if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip (3D).");
-            return;
-        }
-
+        if (sfxAudioSourcesPool.Count == 0 || clip == null) return;
         AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
         nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxAudioSourcesPool.Count;
-
         if (sourceToUse.isPlaying) sourceToUse.Stop();
-
         sourceToUse.gameObject.transform.position = position;
-        sourceToUse.spatialBlend = 1.0f; // Ensure it's 3D
+        sourceToUse.spatialBlend = 1.0f;
         sourceToUse.clip = clip;
         sourceToUse.volume = volume;
         sourceToUse.pitch = pitch;
         sourceToUse.Play();
     }
 
-    // Plays a 2D sound from the pool (new method for UI sounds etc.)
     private void PlayPooledSfx2D(AudioClip clip, float volume, float pitch = 1.0f)
     {
-        if (sfxAudioSourcesPool.Count == 0 || clip == null)
-        {
-            // Optional: Add warnings
-            // if (sfxAudioSourcesPool.Count == 0) Debug.LogWarning("SFX Pool is empty or not initialized. Cannot play 2D sound.");
-            // if (clip == null) Debug.LogWarning("Attempted to play a null AudioClip (2D).");
-            return;
-        }
-
+        if (sfxAudioSourcesPool.Count == 0 || clip == null) return;
         AudioSource sourceToUse = sfxAudioSourcesPool[nextAvailableSfxSourceIndex];
         nextAvailableSfxSourceIndex = (nextAvailableSfxSourceIndex + 1) % sfxAudioSourcesPool.Count;
-
         if (sourceToUse.isPlaying) sourceToUse.Stop();
-
-        sourceToUse.spatialBlend = 0.0f; // Make it 2D
-        // Position doesn't strictly matter for 2D sounds with spatialBlend = 0,
-        // but AudioSource is still a GameObject in the scene.
-        // If it needs a specific position (e.g., relative to camera for some 2D effects), set it here.
-        // For general UI sounds, its actual world position is often irrelevant.
-        // sourceToUse.gameObject.transform.position = mainCamera != null ? mainCamera.transform.position : Vector3.zero;
+        sourceToUse.spatialBlend = 0.0f;
         sourceToUse.clip = clip;
         sourceToUse.volume = volume;
         sourceToUse.pitch = pitch;
         sourceToUse.Play();
     }
-
 
     public void PlayEnemyHitSound(Vector3 position)
     {
@@ -509,7 +527,7 @@ public class GameManager : MonoBehaviour
     void OnDestroy()
     {
         if (restartButton != null) restartButton.onClick.RemoveListener(RestartGame);
-        if (Instance == this) // Ensure we only nullify if this was the active instance
+        if (Instance == this)
         {
             Instance = null;
         }

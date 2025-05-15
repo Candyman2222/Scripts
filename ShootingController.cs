@@ -1,6 +1,6 @@
 using UnityEngine;
-using System.Collections; // Required for IEnumerator
-using System.Collections.Generic; // Required for List if you prefer, but array is fine for fixed size
+using System.Collections;
+using System.Collections.Generic;
 
 public class ShootingController : MonoBehaviour
 {
@@ -22,6 +22,12 @@ public class ShootingController : MonoBehaviour
     private Coroutine _timedMachineGunCoroutine = null;
     private float _nextFireTime = 0f;
 
+    // NEW: Public property to get remaining machine gun time
+    public float MachineGunTimeRemaining { get; private set; }
+    // NEW: Public property to check if machine gun (any type) is active
+    public bool IsMachineGunCurrentlyActive => _isMachineGunActiveInternal;
+
+
     [Header("Projectile Lifetime & Fade")]
     [Tooltip("How long projectiles exist before disappearing (seconds). Set to 0 for infinite lifetime (manual destruction needed).")]
     public float projectileLifetime = 5.0f;
@@ -32,8 +38,8 @@ public class ShootingController : MonoBehaviour
     [Tooltip("Assign 4 (or more) different sound clips for shooting. One will be chosen randomly.")]
     public AudioClip[] shootSounds;
     [Tooltip("Volume for the shooting sound effects (0.0 to 1.0).")]
-    [Range(0f, 1f)] // This attribute gives you a slider in the Inspector
-    public float shootSoundVolume = 0.8f; // << NEW: Volume control, default to 80%
+    [Range(0f, 1f)]
+    public float shootSoundVolume = 0.8f;
 
     private Camera mainCamera;
     private AudioSource audioSource;
@@ -83,8 +89,7 @@ public class ShootingController : MonoBehaviour
                 }
             }
         }
-
-        ResetShooting();
+        ResetShooting(); // This will also initialize MachineGunTimeRemaining
     }
 
     void Update()
@@ -141,7 +146,7 @@ public class ShootingController : MonoBehaviour
 
         if (Mathf.Abs(aimAngleAdjustment) > 0.001f)
         {
-            Vector3 rotationAxis = mainCamera.transform.right;
+            Vector3 rotationAxis = mainCamera.transform.right; // Use camera's right for consistent up/down aim adjustment
             Quaternion angleOffsetRotation = Quaternion.AngleAxis(aimAngleAdjustment, rotationAxis);
             directionToTarget = angleOffsetRotation * directionToTarget;
         }
@@ -167,7 +172,6 @@ public class ShootingController : MonoBehaviour
             AudioClip clipToPlay = shootSounds[randomIndex];
             if (clipToPlay != null)
             {
-                // << MODIFIED: Use the shootSoundVolume when playing the clip
                 audioSource.PlayOneShot(clipToPlay, shootSoundVolume);
             }
             else
@@ -189,41 +193,77 @@ public class ShootingController : MonoBehaviour
 
     public void ActivateMachineGunForDuration(float duration)
     {
+        if (duration <= 0) return;
+
         if (_timedMachineGunCoroutine != null)
         {
             StopCoroutine(_timedMachineGunCoroutine);
         }
-        _isMachineGunActiveInternal = true;
-        _nextFireTime = Time.time;
         _timedMachineGunCoroutine = StartCoroutine(MachineGunTimerCoroutine(duration));
         Debug.Log($"ShootingController: Machine Gun ACTIVE for {duration} seconds.");
+
+        // Notify GameManager to update UI immediately
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.UpdateMachineGunTimerUI();
+        }
     }
 
     private IEnumerator MachineGunTimerCoroutine(float duration)
     {
-        yield return new WaitForSeconds(duration);
-        _isMachineGunActiveInternal = false;
+        _isMachineGunActiveInternal = true;
+        _nextFireTime = Time.time; // Allow immediate first shot
+        MachineGunTimeRemaining = duration;
+
+        float endTime = Time.time + duration;
+
+        while (Time.time < endTime)
+        {
+            MachineGunTimeRemaining = endTime - Time.time;
+            yield return null; // Update every frame
+        }
+
+        MachineGunTimeRemaining = 0f;
+        _isMachineGunActiveInternal = false; // Only turn off if this coroutine was the one managing it
         _timedMachineGunCoroutine = null;
         Debug.Log("ShootingController: Machine Gun DEACTIVATED (timer expired).");
+
+        // Notify GameManager to update UI
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.UpdateMachineGunTimerUI();
+        }
     }
 
-    public void ToggleMachineGunMode()
+    public void ToggleMachineGunMode() // For manual/indefinite toggling
     {
-        if (_timedMachineGunCoroutine != null)
+        if (_timedMachineGunCoroutine != null) // If a timed power-up is active, cancel it
         {
             StopCoroutine(_timedMachineGunCoroutine);
             _timedMachineGunCoroutine = null;
+            _isMachineGunActiveInternal = false; // Turn off the timed mode
+            MachineGunTimeRemaining = 0f;
+            Debug.Log("ShootingController: Timed Machine Gun DEACTIVATED by toggle.");
         }
+
+        // Now toggle the indefinite state
         _isMachineGunActiveInternal = !_isMachineGunActiveInternal;
+        MachineGunTimeRemaining = 0f; // Indefinite mode doesn't use this timer
 
         if (_isMachineGunActiveInternal)
         {
             _nextFireTime = Time.time;
-            Debug.Log("ShootingController: Machine Gun Mode TOGGLED ON (manual).");
+            Debug.Log("ShootingController: Machine Gun Mode TOGGLED ON (manual/indefinite).");
         }
         else
         {
-            Debug.Log("ShootingController: Machine Gun Mode TOGGLED OFF (manual).");
+            Debug.Log("ShootingController: Machine Gun Mode TOGGLED OFF (manual/indefinite).");
+        }
+
+        // Notify GameManager to update UI
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.UpdateMachineGunTimerUI();
         }
     }
 
@@ -235,7 +275,14 @@ public class ShootingController : MonoBehaviour
             _timedMachineGunCoroutine = null;
         }
         _isMachineGunActiveInternal = false;
-        _nextFireTime = Time.time;
+        _nextFireTime = Time.time; // Can be Time.time or 0, depending on desired behavior on reset
+        MachineGunTimeRemaining = 0f; // Ensure timer is reset
         Debug.Log("ShootingController: Reset.");
+
+        // Notify GameManager to update UI if it exists
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.UpdateMachineGunTimerUI();
+        }
     }
 }
