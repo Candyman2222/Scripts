@@ -99,7 +99,7 @@ public class EnemyHitTarget : MonoBehaviour
                 {
                     if (GameManager.Instance != null)
                     {
-                        GameManager.Instance.AddScore(1);
+                        GameManager.Instance.AddScore(100);
                         hasBeenHitAndScored = true;
                     }
                     else
