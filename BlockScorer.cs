@@ -104,7 +104,7 @@ public class BlockScorer : MonoBehaviour
 
         if (GameManager.Instance != null)
         {
-            GameManager.Instance.AddScore(1);
+            GameManager.Instance.AddScore(100);
             hasBeenScored = true;
             // Debug.Log($"{gameObject.name} scored (+1) by landing on {reason}. isBottomRow: {isBottomRowBlock}");
 
