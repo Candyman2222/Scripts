@@ -45,6 +45,16 @@ public class GameManager : MonoBehaviour
     public Button restartButton;
     public TextMeshProUGUI highScoreTextTMP;
 
+    [Header("Game Over Animation")]
+    public float gameOverAnimDuration = 0.5f;
+    public float gameOverShakeMagnitude = 10f;
+    public float gameOverPanelOffscreenOffset = 800f;
+
+    private RectTransform gameOverPanelRect;
+    private Vector2 gameOverPanelOnPos;
+    private Vector2 gameOverPanelOffPos;
+    private Coroutine _gameOverPanelCoroutine;
+
     [Header("Enemy Hit Sounds (by Projectile)")]
     [Tooltip("Assign different sound clips for enemy hits BY PROJECTILES. One will be chosen randomly.")]
     public AudioClip[] enemyHitSounds;
@@ -176,7 +186,15 @@ public class GameManager : MonoBehaviour
         {
             Debug.LogWarning("High Score Text (TextMeshPro) UI on GameOverPanel not assigned! High score will not be displayed.");
         }
+
         gameOverPanel.SetActive(false);
+        gameOverPanelRect = gameOverPanel.GetComponent<RectTransform>();
+        if (gameOverPanelRect != null)
+        {
+            gameOverPanelOnPos = gameOverPanelRect.anchoredPosition;
+            gameOverPanelOffPos = gameOverPanelOnPos + Vector2.down * gameOverPanelOffscreenOffset;
+            gameOverPanelRect.anchoredPosition = gameOverPanelOffPos;
+        }
 
         if (restartButton == null) Debug.LogError("Restart Button (Button component) not assigned!");
         else
@@ -206,6 +224,7 @@ public class GameManager : MonoBehaviour
         Debug.Log("Starting new game...");
         isGameOver = false;
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        if (gameOverPanelRect != null) gameOverPanelRect.anchoredPosition = gameOverPanelOffPos;
 
         if (_powerUpMessageCoroutine != null)
         {
@@ -322,6 +341,12 @@ public class GameManager : MonoBehaviour
             }
         }
 
+        if (gameOverPanelRect != null)
+        {
+            if (_gameOverPanelCoroutine != null) StopCoroutine(_gameOverPanelCoroutine);
+            _gameOverPanelCoroutine = StartCoroutine(AnimateGameOverPanel(true, false));
+        }
+
         if (shootingController != null) shootingController.enabled = false;
         if (enemySpawner != null) enemySpawner.enabled = false;
         if (powerUpSpawner != null) powerUpSpawner.enabled = false;
@@ -348,7 +373,16 @@ public class GameManager : MonoBehaviour
     public void RestartGame()
     {
         Debug.Log("RestartGame button clicked. Initiating StartNewGame sequence.");
-        StartNewGame();
+        if (gameOverPanelRect != null)
+        {
+            if (_gameOverPanelCoroutine != null) StopCoroutine(_gameOverPanelCoroutine);
+            gameOverPanel.SetActive(true);
+            _gameOverPanelCoroutine = StartCoroutine(AnimateGameOverPanel(false, true));
+        }
+        else
+        {
+            StartNewGame();
+        }
     }
 
     public void AddScore(int amount)
@@ -522,6 +556,39 @@ public class GameManager : MonoBehaviour
             AudioClip clipToPlay = towerBlockHitSounds[Random.Range(0, towerBlockHitSounds.Length)];
             if (clipToPlay != null) PlayPooledSfx(clipToPlay, position, towerBlockHitSoundVolume);
         }
+    }
+
+    private IEnumerator AnimateGameOverPanel(bool show, bool restartAfter)
+    {
+        if (gameOverPanelRect == null) yield break;
+
+        Vector2 start = show ? gameOverPanelOffPos : gameOverPanelOnPos;
+        Vector2 end = show ? gameOverPanelOnPos : gameOverPanelOffPos;
+
+        if (show && !gameOverPanel.activeSelf) gameOverPanel.SetActive(true);
+
+        float elapsed = 0f;
+        while (elapsed < gameOverAnimDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / gameOverAnimDuration);
+            float eased = t * t * (3f - 2f * t);
+
+            Vector2 pos = Vector2.Lerp(start, end, eased);
+            float shake = gameOverShakeMagnitude * (1f - t);
+            if (shake > 0.001f) pos += Random.insideUnitCircle * shake;
+
+            gameOverPanelRect.anchoredPosition = pos;
+            yield return null;
+        }
+
+        gameOverPanelRect.anchoredPosition = end;
+
+        if (!show) gameOverPanel.SetActive(false);
+
+        _gameOverPanelCoroutine = null;
+
+        if (restartAfter) StartNewGame();
     }
 
     void OnDestroy()
