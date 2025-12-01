@@ -9,7 +9,7 @@ public class FracturableEnemy : MonoBehaviour
     public List<Rigidbody> fracturedPiecesRbs;
 
     [Header("Behavior & Forces")]
-    public float distanceToExplode = 4.0f; // New: X distance threshold for explosion
+    public float distanceToExplode = 4.0f; 
     public float forceOnAutoExplode = 10f;
     public float baseForceOnHit = 12f;
     public float upwardModifier = 0.3f;
@@ -17,7 +17,7 @@ public class FracturableEnemy : MonoBehaviour
 
     [Header("Flashing Effect (Whole Enemy)")]
     public Color flashColor = Color.red;
-    public float distanceToStartFlashing = 8.0f; // New: X distance threshold for flashing
+    public float distanceToStartFlashing = 8.0f; 
     public float flashCycleDuration = 0.5f;
     private bool _isFlashing = false;
     private Coroutine _flashingCoroutine;
@@ -28,9 +28,9 @@ public class FracturableEnemy : MonoBehaviour
     public AudioClip beepSoundClip;
     [Range(0f, 1f)]
     public float beepVolume = 0.75f;
-    public AudioClip[] fractureSoundClips; // Array to hold multiple fracture sounds
-    // If you want a separate volume for fracture sounds:
-    // [Range(0f, 1f)]
+    public AudioClip[] fractureSoundClips; 
+    
+    
     public float fractureSoundVolume = 0.5f;
     private AudioSource _audioSource;
 
@@ -47,7 +47,7 @@ public class FracturableEnemy : MonoBehaviour
     private Collider mainCollider;
     private Vector3 currentVelocity = Vector3.zero;
     private bool _isFractured = false;
-    private bool _insideExplodeZone = false; // Track if we're inside the explosion zone
+    private bool _insideExplodeZone = false; 
 
     private Dictionary<Renderer, Material[]> originalPieceMaterialsCache = new Dictionary<Renderer, Material[]>();
     private Dictionary<Renderer, Color[]> originalPieceColorsCache = new Dictionary<Renderer, Color[]>();
@@ -64,9 +64,9 @@ public class FracturableEnemy : MonoBehaviour
         }
         _audioSource.playOnAwake = false;
         _audioSource.loop = false;
-        _audioSource.volume = beepVolume; // Beep volume is the default for this AudioSource
+        _audioSource.volume = beepVolume; 
 
-        // --- Whole Mesh Setup ---
+        
         if (wholeMeshObject == null)
         {
             Debug.LogError("FracturableEnemy: Whole Mesh Object not assigned!", this);
@@ -96,7 +96,7 @@ public class FracturableEnemy : MonoBehaviour
             }
         }
 
-        // --- Fractured Pieces Setup ---
+        
         if (fracturedPiecesRbs == null || fracturedPiecesRbs.Count == 0)
         {
             Debug.LogError("No fractured pieces' Rigidbodies assigned!", this);
@@ -154,11 +154,11 @@ public class FracturableEnemy : MonoBehaviour
             currentVelocity = mainRigidbody.linearVelocity;
         }
 
-        // Check X position for flashing and explosion
+        
         float xPos = transform.position.x;
         bool shouldBeFlashing = Mathf.Abs(xPos) < distanceToStartFlashing;
 
-        // Start or stop flashing based on position
+        
         if (shouldBeFlashing && !_isFlashing)
         {
             _isFlashing = true;
@@ -175,12 +175,12 @@ public class FracturableEnemy : MonoBehaviour
             }
         }
 
-        // Check if we should explode
+        
         bool shouldExplode = Mathf.Abs(xPos) < distanceToExplode;
         if (shouldExplode && !_insideExplodeZone && !_isFractured)
         {
             _insideExplodeZone = true;
-            // Explode when entering the explosion zone
+            
             Vector3 explosionDir = (mainRigidbody != null && currentVelocity.sqrMagnitude > 0.01f)
                 ? currentVelocity.normalized
                 : transform.forward;
@@ -213,7 +213,7 @@ public class FracturableEnemy : MonoBehaviour
 
             if (currentlyFlashedState && beepSoundClip != null && _audioSource != null)
             {
-                _audioSource.PlayOneShot(beepSoundClip); // Uses _audioSource.volume (beepVolume)
+                _audioSource.PlayOneShot(beepSoundClip); 
             }
 
             yield return new WaitForSeconds(halfCycleDuration);
@@ -282,23 +282,23 @@ public class FracturableEnemy : MonoBehaviour
     {
         if (_isFractured) return;
 
-        // --- PLAY FRACTURE SOUND EARLY ---
+        
         if (_audioSource != null && fractureSoundClips != null && fractureSoundClips.Length > 0)
         {
             int randomIndex = Random.Range(0, fractureSoundClips.Length);
             AudioClip clipToPlay = fractureSoundClips[randomIndex];
             if (clipToPlay != null)
             {
-                // PlayOneShot will use the _audioSource.volume set in Awake (which is beepVolume by default)
-                //If you added a separate fractureSoundVolume field and want to use it:
+                
+                
                 _audioSource.PlayOneShot(clipToPlay, fractureSoundVolume);
             }
         }
-        // --- END FRACTURE SOUND ---
+        
 
-        _isFractured = true; // Set fractured state AFTER playing sound but before disabling things
+        _isFractured = true; 
 
-        _isFlashing = false; // Ensure flashing stops
+        _isFlashing = false; 
         if (_flashingCoroutine != null)
         {
             StopCoroutine(_flashingCoroutine);

@@ -16,11 +16,11 @@ public class PowerUpCube : MonoBehaviour
     public float emissionSpikeDuration = 0.15f;
 
     [Tooltip("Duration it takes for the cube to fade out (alpha and emission to zero) after the spike.")]
-    public float fadeOutEffectDuration = 0.75f; // Ensure this is > 0
+    public float fadeOutEffectDuration = 0.75f; 
 
     [Header("Material Property Names (Advanced)")]
     [Tooltip("The shader property name for the main color (that controls alpha). Common: _Color, _BaseColor")]
-    public string mainColorPropertyName = "_BaseColor"; // Default to Standard Shader's _Color
+    public string mainColorPropertyName = "_BaseColor"; 
     [Tooltip("The shader property name for the emission color. Common: _EmissionColor")]
     public string emissionColorPropertyName = "_EmissionColor";
 
@@ -47,7 +47,7 @@ public class PowerUpCube : MonoBehaviour
             Debug.LogWarning("PowerUpCube is missing a Collider component. It might not be interactable.", this);
         }
 
-        // Defensive check for material
+        
         if (_renderer.sharedMaterial == null)
         {
             Debug.LogError("PowerUpCube's Renderer has no material assigned!", this);
@@ -55,10 +55,10 @@ public class PowerUpCube : MonoBehaviour
             return;
         }
 
-        _materialInstance = _renderer.material; // Creates an instance
-        _materialInstance.EnableKeyword("_EMISSION"); // Common keyword for enabling emission
+        _materialInstance = _renderer.material; 
+        _materialInstance.EnableKeyword("_EMISSION"); 
 
-        // Validate material property names
+        
         if (!_materialInstance.HasProperty(emissionColorPropertyName))
         {
             Debug.LogWarning($"Material on PowerUpCube does not have '{emissionColorPropertyName}' property. Emission effects might not work.", this);
@@ -66,7 +66,7 @@ public class PowerUpCube : MonoBehaviour
         if (!_materialInstance.HasProperty(mainColorPropertyName))
         {
             Debug.LogWarning($"Material on PowerUpCube does not have '{mainColorPropertyName}' property. Alpha fade might not work. Trying _BaseColor as fallback.", this);
-            // Fallback for common URP/HDRP name if _Color isn't found
+            
             if (mainColorPropertyName == "_Color" && _materialInstance.HasProperty("_BaseColor"))
             {
                 mainColorPropertyName = "_BaseColor";
@@ -74,7 +74,7 @@ public class PowerUpCube : MonoBehaviour
             }
         }
 
-        // Store original base color only if the property exists
+        
         if (_materialInstance.HasProperty(mainColorPropertyName))
         {
             _originalBaseColor = _materialInstance.GetColor(mainColorPropertyName);
@@ -82,14 +82,14 @@ public class PowerUpCube : MonoBehaviour
         else
         {
             Debug.LogError($"Could not find main color property '{mainColorPropertyName}' on material. Alpha fade will fail.", this);
-            _originalBaseColor = Color.white; // Default, but fade will likely fail visually
+            _originalBaseColor = Color.white; 
         }
 
-        // Sanity check for duration
+        
         if (fadeOutEffectDuration <= 0)
         {
             Debug.LogWarning("Fade Out Effect Duration is 0 or less. The cube will disappear instantly after spike.", this);
-            fadeOutEffectDuration = 0.01f; // Prevent division by zero, but it will be near instant
+            fadeOutEffectDuration = 0.01f; 
         }
     }
 
@@ -159,7 +159,7 @@ public class PowerUpCube : MonoBehaviour
     {
         Debug.Log($"PowerUpCube: Coroutine started. Spike duration: {emissionSpikeDuration}, Fade duration: {fadeOutEffectDuration}", this);
 
-        // --- Part 1: Emission Spike ---
+        
         if (_materialInstance.HasProperty(emissionColorPropertyName))
         {
             _materialInstance.SetColor(emissionColorPropertyName, emissionSpikeColor);
@@ -168,54 +168,54 @@ public class PowerUpCube : MonoBehaviour
         Debug.Log("PowerUpCube: Emission spike finished.", this);
 
 
-        // --- Part 2: Fade Out Emission (to black/zero intensity) and Alpha ---
+        
         float elapsedTime = 0f;
-        Color baseColorForAlphaFade = _originalBaseColor; // Use the stored original base color
+        Color baseColorForAlphaFade = _originalBaseColor; 
 
-        // The target emission color is black (no emission)
+        
         Color targetEmissionColor = Color.black;
 
-        if (fadeOutEffectDuration <= 0f) // Safety check in case it was modified or initial value was bad
+        if (fadeOutEffectDuration <= 0f) 
         {
             Debug.LogWarning("PowerUpCube: fadeOutEffectDuration is zero or negative in coroutine. Forcing immediate end of fade.", this);
-            elapsedTime = fadeOutEffectDuration; // This will make the loop not run or run once and exit
+            elapsedTime = fadeOutEffectDuration; 
         }
 
 
         while (elapsedTime < fadeOutEffectDuration)
         {
-            // IMPORTANT: Ensure Time.timeScale is not 0, otherwise Time.deltaTime will be 0 and loop will stall
+            
             if (Time.timeScale == 0) {
-                yield return null; // Wait a frame if game is paused, prevents infinite loop
+                yield return null; 
                 continue;
             }
 
             elapsedTime += Time.deltaTime;
             float progress = Mathf.Clamp01(elapsedTime / fadeOutEffectDuration);
 
-            // Debug.Log($"PowerUpCube: Fade progress: {progress * 100:F1}%, Elapsed Time: {elapsedTime:F2}s", this);
+            
 
-            // Fade emission from spike color back to BLACK (zero intensity)
+            
             if (_materialInstance.HasProperty(emissionColorPropertyName))
             {
                 _materialInstance.SetColor(emissionColorPropertyName, Color.Lerp(emissionSpikeColor, targetEmissionColor, progress));
             }
 
-            // Fade alpha of the base color from its original alpha to 0
+            
             if (_materialInstance.HasProperty(mainColorPropertyName))
             {
                 float newAlpha = Mathf.Lerp(baseColorForAlphaFade.a, 0f, progress);
                 Color newBaseColor = new Color(baseColorForAlphaFade.r, baseColorForAlphaFade.g, baseColorForAlphaFade.b, newAlpha);
                 _materialInstance.SetColor(mainColorPropertyName, newBaseColor);
-                // Debug.Log($"PowerUpCube: Setting alpha to {newAlpha:F2} on '{mainColorPropertyName}'", this);
+                
             }
-            yield return null; // Wait for the next frame
+            yield return null; 
         }
         Debug.Log("PowerUpCube: Fade loop finished.", this);
 
 
-        // --- Final State & Cleanup ---
-        // Ensure emission is fully black and alpha is zero
+        
+        
         if (_materialInstance.HasProperty(emissionColorPropertyName))
         {
             _materialInstance.SetColor(emissionColorPropertyName, targetEmissionColor);
@@ -235,8 +235,8 @@ public class PowerUpCube : MonoBehaviour
     {
         if (_materialInstance != null)
         {
-            // Restore original material on sharedMaterial if this was the only instance using it?
-            // Generally, for instanced materials from .material, just destroying the instance is fine.
+            
+            
             Destroy(_materialInstance);
             _materialInstance = null;
         }

@@ -1,11 +1,11 @@
 using UnityEngine;
 using System.Collections;
-using System.Collections.Generic; // For List
-using System.Linq; // For Linq operations like Where and Sum
+using System.Collections.Generic; 
+using System.Linq; 
 
 public class EnemySpawner : MonoBehaviour
 {
-    // Enum to clearly define the spawn side option
+    
     public enum SpawnSideOption
     {
         AlwaysLeft,
@@ -19,7 +19,7 @@ public class EnemySpawner : MonoBehaviour
 
     [Header("Enemy Types")]
     [Tooltip("Define all possible enemy types that can be spawned.")]
-    public EnemyDefinition[] enemyTypes; // Array of our new enemy definitions
+    public EnemyDefinition[] enemyTypes; 
 
     [Header("General Spawning Behaviour")]
     [Tooltip("Which side of the screen should enemies spawn from?")]
@@ -27,14 +27,14 @@ public class EnemySpawner : MonoBehaviour
 
     [Header("Difficulty Progression Over Time")]
     [Tooltip("How spawn delay changes. Time (X-axis) is game duration, Value (Y-axis) is multiplier (1=no change, 0.5=halved).")]
-    public AnimationCurve spawnDelayMultiplierCurve = AnimationCurve.Linear(0, 1, 120, 0.5f); // Example: Halves delay over 120s
+    public AnimationCurve spawnDelayMultiplierCurve = AnimationCurve.Linear(0, 1, 120, 0.5f); 
     [Tooltip("Base minimum time delay between spawns (seconds). This will be scaled by the curve.")]
     public float baseMinSpawnDelay = 0.8f;
     [Tooltip("Base maximum time delay between spawns (seconds). This will be scaled by the curve.")]
     public float baseMaxSpawnDelay = 2.5f;
 
     [Tooltip("How enemy speed changes. Time (X-axis) is game duration, Value (Y-axis) is a multiplier for the enemy's defined base speed (1=no change, 1.5=50% faster).")]
-    public AnimationCurve speedMultiplierCurve = AnimationCurve.Linear(0, 1, 120, 1.5f); // Example: 50% faster over 120s
+    public AnimationCurve speedMultiplierCurve = AnimationCurve.Linear(0, 1, 120, 1.5f); 
 
     [Tooltip("Maximum game time considered for scaling (seconds). Curves will be evaluated up to this point.")]
     public float maxDifficultyTime = 120f;
@@ -43,7 +43,7 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Minimum height (normalized viewport coords, 0=bottom, 1=top). This is the global default and can be overridden per enemy.")]
     [Range(0.05f, 0.95f)]
     public float spawnHeightMin = 0.1f;
-    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default. If tower exists, its top will be used as max.")] // MODIFIED TOOLTIP
+    [Tooltip("Maximum height (normalized viewport coords, 0=bottom, 1=top). This is the global default. If tower exists, its top will be used as max.")] 
     [Range(0.05f, 0.95f)]
     public float spawnHeightMax = 0.9f;
     [Tooltip("How far off-screen (in world units) the enemy should spawn horizontally.")]
@@ -55,11 +55,11 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Duration of the fade-out effect before an enemy is destroyed (seconds). Set to 0 to disable fade and destroy immediately after lifetime.")]
     public float enemyFadeOutDuration = 1.0f;
 
-    // --- Internal State ---
+    
     private float nextSpawnTime;
-    private float currentGameTime = 0f; // Tracks how long the spawner has been active
+    private float currentGameTime = 0f; 
 
-    // Current dynamic values for spawn delay
+    
     private float currentMinSpawnDelay;
     private float currentMaxSpawnDelay;
 
@@ -212,10 +212,10 @@ public class EnemySpawner : MonoBehaviour
         return availableEnemies.LastOrDefault();
     }
 
-    /// <summary>
-    /// Gets the viewport Y-coordinate of the highest tower block.
-    /// Returns float.NegativeInfinity if tower/blocks not found or camera not set.
-    /// </summary>
+    
+    
+    
+    
     private float GetHighestTowerBlockViewportY()
     {
         if (mainCamera == null || GameManager.Instance == null || GameManager.Instance.towerGenerator == null)
@@ -233,7 +233,7 @@ public class EnemySpawner : MonoBehaviour
         bool foundBlock = false;
         foreach (GameObject block in towerBlocks)
         {
-            if (block != null) // Check for destroyed blocks that might still be in the list
+            if (block != null) 
             {
                 maxY = Mathf.Max(maxY, block.transform.position.y);
                 foundBlock = true;
@@ -242,13 +242,13 @@ public class EnemySpawner : MonoBehaviour
 
         if (!foundBlock)
         {
-            return float.NegativeInfinity; // All blocks in list were null or list was effectively empty
+            return float.NegativeInfinity; 
         }
 
-        // Convert the highest world Y to viewport Y.
-        // The X and Z of worldPointAtMaxY don't affect the resulting viewport Y,
-        // but Z distance from camera is implicitly used by WorldToViewportPoint.
-        // Using spawnZCoordinate for the Z of this temporary point is consistent.
+        
+        
+        
+        
         Vector3 worldPointAtMaxY = new Vector3(0, maxY, spawnZCoordinate);
         Vector3 viewportPoint = mainCamera.WorldToViewportPoint(worldPointAtMaxY);
 
@@ -272,15 +272,15 @@ public class EnemySpawner : MonoBehaviour
             default: spawnOnLeft = Random.value > 0.5f; break;
         }
 
-        // --- Determine Spawn Height Min and Max ---
+        
         float actualSpawnHeightMin;
-        float baseSpawnHeightMax; // Initial max before considering tower height
+        float baseSpawnHeightMax; 
 
         if (enemyToSpawn.overrideGlobalSpawnHeight)
         {
             actualSpawnHeightMin = enemyToSpawn.enemySpecificSpawnHeightMin;
             baseSpawnHeightMax = enemyToSpawn.enemySpecificSpawnHeightMax;
-            // Ensure enemy-specific max is not less than its min
+            
             if (baseSpawnHeightMax < actualSpawnHeightMin)
             {
                 baseSpawnHeightMax = actualSpawnHeightMin;
@@ -288,32 +288,32 @@ public class EnemySpawner : MonoBehaviour
         }
         else
         {
-            actualSpawnHeightMin = spawnHeightMin; // Global min
-            baseSpawnHeightMax = spawnHeightMax;   // Global max
+            actualSpawnHeightMin = spawnHeightMin; 
+            baseSpawnHeightMax = spawnHeightMax;   
         }
 
-        // Attempt to use tower's highest block for the max spawn height
-        float finalSpawnHeightMax = baseSpawnHeightMax; // Default to inspector/enemy setting
+        
+        float finalSpawnHeightMax = baseSpawnHeightMax; 
         float highestTowerViewportY = GetHighestTowerBlockViewportY();
 
-        if (highestTowerViewportY > float.NegativeInfinity) // Check if a valid tower Y was found
+        if (highestTowerViewportY > float.NegativeInfinity) 
         {
-            // Tower's top Y becomes the new max spawn height, clamped to reasonable screen limits
+            
             finalSpawnHeightMax = Mathf.Clamp(highestTowerViewportY, 0.05f, 0.95f);
         }
-        // else, finalSpawnHeightMax remains baseSpawnHeightMax (from inspector/enemy settings)
+        
 
-        // Ensure the final max spawn height is not less than the minimum spawn height.
-        // If tower top is very low, enemies will spawn at actualSpawnHeightMin.
+        
+        
         if (finalSpawnHeightMax < actualSpawnHeightMin)
         {
             finalSpawnHeightMax = actualSpawnHeightMin;
         }
-        // --- End Spawn Height Min and Max Determination ---
+        
 
         float randomViewportY = Random.Range(actualSpawnHeightMin, finalSpawnHeightMax);
         float viewportX = spawnOnLeft ? 0f : 1f;
-        // Use distance from camera to spawnZCoordinate for correct perspective projection
+        
         float distanceToSpawnPlane = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distanceToSpawnPlane);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);

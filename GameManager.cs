@@ -3,14 +3,14 @@ using TMPro;
 using UnityEngine.UI;
 using System.Text;
 using System.Collections;
-using System.Collections.Generic; // For List
+using System.Collections.Generic; 
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
     public TowerGenerator towerGenerator;
-    public ShootingController shootingController; // Ensure this is assigned
+    public ShootingController shootingController; 
     public EnemySpawner enemySpawner;
     public PowerUpSpawner powerUpSpawner;
 
@@ -31,11 +31,11 @@ public class GameManager : MonoBehaviour
     [Range(0f, 1f)]
     public float powerUpMessageMaxFlashAlpha = 1.0f;
 
-    // NEW: Machine Gun Timer UI
+    
     [Header("Machine Gun UI")]
     [Tooltip("Text element to display the machine gun timer.")]
     public TextMeshProUGUI machineGunTimerTextTMP;
-    // END NEW
+    
 
     private Camera mainCamera;
 
@@ -147,7 +147,7 @@ public class GameManager : MonoBehaviour
         if (mainCamera == null) { Debug.LogError("Main Camera not found!"); enabled = false; return; }
 
         if (towerGenerator == null) { Debug.LogError("TowerGenerator not assigned!"); enabled = false; return; }
-        if (shootingController == null) { Debug.LogError("ShootingController not assigned! Machine gun timer UI will not work."); enabled = false; return; } // Critical for new UI
+        if (shootingController == null) { Debug.LogError("ShootingController not assigned! Machine gun timer UI will not work."); enabled = false; return; } 
         if (enemySpawner == null) { Debug.LogError("EnemySpawner not assigned!"); enabled = false; return; }
         if (powerUpSpawner == null) { Debug.LogWarning("PowerUpSpawner not assigned! Power-ups will not spawn."); }
 
@@ -165,16 +165,16 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
-        // NEW: Initialize Machine Gun Timer UI
+        
         if (machineGunTimerTextTMP == null)
         {
             Debug.LogWarning("Machine Gun Timer Text (TextMeshPro) UI not assigned in GameManager. Timer will not be displayed.");
         }
         else
         {
-            machineGunTimerTextTMP.gameObject.SetActive(false); // Hide it initially
+            machineGunTimerTextTMP.gameObject.SetActive(false); 
         }
-        // END NEW
+        
 
         if (string.IsNullOrEmpty(machineGunActiveMessageText))
         {
@@ -214,9 +214,9 @@ public class GameManager : MonoBehaviour
         UpdateTimerUI();
         CheckGameOverCondition();
 
-        // NEW: Update Machine Gun Timer UI every frame
+        
         UpdateMachineGunTimerUI();
-        // END NEW
+        
     }
 
     void StartNewGame()
@@ -237,12 +237,12 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
-        // NEW: Ensure Machine Gun Timer UI is reset/hidden
+        
         if (machineGunTimerTextTMP != null)
         {
             machineGunTimerTextTMP.gameObject.SetActive(false);
         }
-        // END NEW
+        
 
         ClearAllProjectiles();
         ClearAllEnemies();
@@ -251,7 +251,7 @@ public class GameManager : MonoBehaviour
         if (shootingController != null)
         {
             shootingController.enabled = true;
-            shootingController.ResetShooting(); // This will also call UpdateMachineGunTimerUI via ShootingController
+            shootingController.ResetShooting(); 
         }
 
         if (towerGenerator != null)
@@ -362,12 +362,12 @@ public class GameManager : MonoBehaviour
             powerUpMessageTextTMP.gameObject.SetActive(false);
         }
 
-        // NEW: Hide Machine Gun Timer UI on game over
+        
         if (machineGunTimerTextTMP != null)
         {
             machineGunTimerTextTMP.gameObject.SetActive(false);
         }
-        // END NEW
+        
     }
 
     public void RestartGame()
@@ -419,11 +419,11 @@ public class GameManager : MonoBehaviour
         return timeStringBuilder.ToString();
     }
 
-    public void ToggleMachineGunMode() // This is the GameManager's public method
+    public void ToggleMachineGunMode() 
     {
         if (shootingController != null && !isGameOver)
         {
-            shootingController.ToggleMachineGunMode(); // Calls the ShootingController's method
+            shootingController.ToggleMachineGunMode(); 
         }
     }
 
@@ -482,7 +482,7 @@ public class GameManager : MonoBehaviour
         _powerUpMessageCoroutine = null;
     }
 
-    // NEW: Method to update the Machine Gun Timer UI
+    
     public void UpdateMachineGunTimerUI()
     {
         if (shootingController == null || machineGunTimerTextTMP == null)
@@ -491,7 +491,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        // Check if the machine gun is active AND there's time remaining (for timed power-up)
+        
         if (shootingController.IsMachineGunCurrentlyActive && shootingController.MachineGunTimeRemaining > 0)
         {
             machineGunTimerTextTMP.gameObject.SetActive(true);
@@ -502,7 +502,7 @@ public class GameManager : MonoBehaviour
             machineGunTimerTextTMP.gameObject.SetActive(false);
         }
     }
-    // END NEW
+    
 
     private void PlayPooledSfx(AudioClip clip, Vector3 position, float volume, float pitch = 1.0f)
     {

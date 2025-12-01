@@ -1,5 +1,5 @@
 using UnityEngine;
-using System.Collections; // Required for IEnumerator if you add delays/coroutines
+using System.Collections; 
 
 public class PowerUpSpawner : MonoBehaviour
 {
@@ -11,7 +11,7 @@ public class PowerUpSpawner : MonoBehaviour
 
     [Header("Spawning Behaviour")]
     [Tooltip("Which side of the screen should power-ups spawn from?")]
-    public EnemySpawner.SpawnSideOption spawnSide = EnemySpawner.SpawnSideOption.Random; // Reusing enum from EnemySpawner
+    public EnemySpawner.SpawnSideOption spawnSide = EnemySpawner.SpawnSideOption.Random; 
     [Tooltip("Minimum time delay between power-up spawns (seconds).")]
     public float minSpawnDelay = 15f;
     [Tooltip("Maximum time delay between power-up spawns (seconds).")]
@@ -39,7 +39,7 @@ public class PowerUpSpawner : MonoBehaviour
     [Tooltip("The Z-coordinate where power-ups should spawn and travel.")]
     public float spawnZCoordinate = 0f;
 
-    // --- Internal State ---
+    
     private float nextSpawnTime;
 
     void Start()
@@ -50,7 +50,7 @@ public class PowerUpSpawner : MonoBehaviour
             enabled = false;
             return;
         }
-        if (!powerUpPrefab.CompareTag("PowerUp")) // Important: Tag your power-up prefab as "PowerUp"
+        if (!powerUpPrefab.CompareTag("PowerUp")) 
         {
             Debug.LogWarning($"PowerUp prefab '{powerUpPrefab.name}' is not tagged 'PowerUp'. Please add the tag.", powerUpPrefab);
         }
@@ -103,8 +103,8 @@ public class PowerUpSpawner : MonoBehaviour
         if (minSpawnDelay <= 0 || maxSpawnDelay <= 0 || maxSpawnDelay < minSpawnDelay)
         {
             Debug.LogWarning("PowerUpSpawner: Invalid min/max spawn delay. Using default of 15-30s.", this);
-            minSpawnDelay = Mathf.Max(0.1f, minSpawnDelay); // Ensure positive
-            maxSpawnDelay = Mathf.Max(minSpawnDelay, maxSpawnDelay); // Ensure max >= min
+            minSpawnDelay = Mathf.Max(0.1f, minSpawnDelay); 
+            maxSpawnDelay = Mathf.Max(minSpawnDelay, maxSpawnDelay); 
         }
         float spawnDelay = Random.Range(minSpawnDelay, maxSpawnDelay);
         nextSpawnTime = Time.time + spawnDelay;
@@ -125,7 +125,7 @@ public class PowerUpSpawner : MonoBehaviour
 
         float randomViewportY = Random.Range(spawnHeightMin, spawnHeightMax);
         float viewportX = spawnOnLeft ? 0f : 1f;
-        // Use distance for correct perspective calculation
+        
         float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
@@ -142,9 +142,9 @@ public class PowerUpSpawner : MonoBehaviour
             Destroy(powerUpInstance);
             return;
         }
-        rb.useGravity = false; // Power-ups usually don't use gravity
+        rb.useGravity = false; 
         rb.isKinematic = false;
-        rb.linearVelocity = Vector3.zero; // Reset any physics from instantiation
+        rb.linearVelocity = Vector3.zero; 
 
         float currentMinSpeed = Mathf.Max(0.01f, minSpeed);
         float currentMaxSpeed = Mathf.Max(currentMinSpeed, maxSpeed);
@@ -153,7 +153,7 @@ public class PowerUpSpawner : MonoBehaviour
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
         rb.linearVelocity = launchDirection * speed;
 
-        // Handle lifetime and fade out
+        
         if (lifetime > 0)
         {
             FadeOutAndDestroy fader = powerUpInstance.GetComponent<FadeOutAndDestroy>();

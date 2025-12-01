@@ -1,4 +1,4 @@
-// QuitOnEscape.cs
+
 using UnityEngine;
 
 public class QuitOnEscape : MonoBehaviour

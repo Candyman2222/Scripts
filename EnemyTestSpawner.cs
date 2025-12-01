@@ -3,12 +3,12 @@ using System.Collections;
 
 public class EnemyTestSpawner : MonoBehaviour
 {
-    // Enum to clearly define the spawn side option
+    
     public enum SpawnSideOption
     {
         AlwaysLeft,
         AlwaysRight,
-        Random // Keep the original random behaviour as an option
+        Random 
     }
 
     [Header("References")]
@@ -19,7 +19,7 @@ public class EnemyTestSpawner : MonoBehaviour
 
     [Header("Spawning Behaviour")]
     [Tooltip("Which side of the screen should cubes spawn from?")]
-    public SpawnSideOption spawnSide = SpawnSideOption.Random; // Default to random
+    public SpawnSideOption spawnSide = SpawnSideOption.Random; 
     [Tooltip("Minimum time delay between cube spawns (seconds).")]
     public float minSpawnDelay = 0.5f;
     [Tooltip("Maximum time delay between cube spawns (seconds).")]
@@ -45,13 +45,13 @@ public class EnemyTestSpawner : MonoBehaviour
     [Tooltip("The Z-coordinate where the cubes should spawn and travel.")]
     public float spawnZCoordinate = 0f;
 
-    // Internal timer
+    
     private float nextSpawnTime;
     private bool isPrefabValid = false;
 
     void Start()
     {
-        // --- Initial Validation ---
+        
         if (cubePrefab == null)
         {
             Debug.LogError("Cube Prefab not assigned in the CubeLauncher!", this);
@@ -108,7 +108,7 @@ public class EnemyTestSpawner : MonoBehaviour
     {
         if (!isPrefabValid) return;
 
-        // --- Determine Spawn Side based on setting ---
+        
         bool spawnOnLeft;
         switch (spawnSide)
         {
@@ -119,32 +119,32 @@ public class EnemyTestSpawner : MonoBehaviour
                 spawnOnLeft = false;
                 break;
             case SpawnSideOption.Random:
-            default: // Fallback to random if enum is somehow invalid
+            default: 
                 spawnOnLeft = Random.value > 0.5f;
                 break;
         }
-        // --- End Spawn Side Determination ---
+        
 
 
-        // 2. Determine Spawn Height (Vertical Position)
+        
         float randomViewportY = Random.Range(spawnHeightMin, spawnHeightMax);
-        // Determine edge based on spawn side
+        
         float viewportX = spawnOnLeft ? 0f : 1f;
 
-        // --- Calculate World Spawn Position ---
+        
         float distance = Mathf.Abs(spawnZCoordinate - mainCamera.transform.position.z);
         Vector3 viewportPoint = new Vector3(viewportX, randomViewportY, distance);
         Vector3 edgeWorldPos = mainCamera.ViewportToWorldPoint(viewportPoint);
 
-        // Apply the horizontal buffer *outside* the calculated edge
+        
         float spawnX = spawnOnLeft ? (edgeWorldPos.x - horizontalSpawnBuffer) : (edgeWorldPos.x + horizontalSpawnBuffer);
 
         Vector3 spawnPosition = new Vector3(spawnX, edgeWorldPos.y, spawnZCoordinate);
 
-        // 3. Instantiate the Cube Prefab
+        
         GameObject cubeInstance = Instantiate(cubePrefab, spawnPosition, Quaternion.identity);
 
-        // 4. Get and Configure the Rigidbody on the Instance
+        
         Rigidbody rb = cubeInstance.GetComponent<Rigidbody>();
         if (rb == null)
         {
@@ -159,19 +159,19 @@ public class EnemyTestSpawner : MonoBehaviour
         rb.angularVelocity = Vector3.zero;
 
 
-        // 5. Determine Speed and Direction (Direction now depends fixedly on spawn side)
+        
         float speed = Random.Range(minSpeed, maxSpeed);
-        // Launch direction is opposite of the spawn side
+        
         Vector3 launchDirection = spawnOnLeft ? Vector3.right : Vector3.left;
 
-        // 6. Apply Velocity
+        
         rb.linearVelocity = launchDirection * speed;
 
-        // 7. Schedule Destruction
+        
         Destroy(cubeInstance, cubeLifetime);
 
-        // Optional: Visual Flair
-        // cubeInstance.GetComponent<Renderer>().material.color = Random.ColorHSV(0f, 1f, 0.8f, 1f, 0.8f, 1f);
-        // rb.AddTorque(Random.insideUnitSphere * 0.5f, ForceMode.Impulse);
+        
+        
+        
     }
 }
